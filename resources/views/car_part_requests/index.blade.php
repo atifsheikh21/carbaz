@@ -27,7 +27,10 @@
             <div class="forum-grid">
                 <aside class="forum-left"><div class="forum-widget"><h3>Categories</h3><a href="{{ route('car-part-requests.index', array_filter(['q' => $search ?: null, 'sort' => $sort])) }}" class="{{ $category === '' ? 'active' : '' }}">All</a>@foreach ($categories as $cat)<a href="{{ route('car-part-requests.index', array_filter(['category' => $cat, 'q' => $search ?: null, 'sort' => $sort])) }}" class="{{ $category === $cat ? 'active' : '' }}">{{ $cat }}</a>@endforeach</div></aside>
                 <section class="forum-feed-column">
-                    <div class="forum-hero"><span>Community Q&A</span><h1>Find help for car part requests</h1></div>
+                    <div class="forum-hero">
+                        <h1>Get help finding the part you need by sending a part request to other members.</h1>
+                        <a href="{{ route('car-part-requests.guidelines') }}" class="forum-guidelines-link">Part help forum guidelines &rarr;</a>
+                    </div>
                     <div class="forum-sortbar">@foreach ($sorts as $key => $label)<a href="{{ route('car-part-requests.index', array_filter(['q' => $search ?: null, 'sort' => $key])) }}" class="{{ $sort === $key ? 'active' : '' }}">{{ $label }}</a>@endforeach</div>
                     @forelse ($requests as $item)
                         <article class="forum-post-card">
@@ -56,7 +59,7 @@
                                     </form>
                                 </div>
                             @endif
-                            <div class="forum-card-meta"><div class="forum-author"><span>@if($item->user?->image)<img src="{{ getImageOrPlaceholder($item->user->image,'40x40') }}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;">@else{{ strtoupper(substr($item->user?->name ?? 'U', 0, 1)) }}@endif</span><strong>{{ $item->user?->name ?? 'Community member' }}</strong><em>{{ $item->created_at?->diffForHumans() }}</em></div><div class="forum-actions"><span>&#9650; 0</span><span>{{ $item->replies_count }} replies</span><button type="button" class="forum-save-btn" aria-label="Save post" aria-pressed="false" data-forum-save="{{ $item->id }}">&#9825;</button></div></div>
+                            <div class="forum-card-meta"><div class="forum-author"><span>@if($item->user?->image)<img src="{{ getImageOrPlaceholder($item->user->image,'40x40') }}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;">@else{{ strtoupper(substr($item->user?->name ?? 'U', 0, 1)) }}@endif</span><strong>{{ $item->user?->name ?? 'Community member' }}</strong><em>{{ $item->created_at?->diffForHumans() }}</em></div><div class="forum-actions"><span>&#9650; {{ (int) ($item->upvotes_count ?? 0) }}</span><a href="{{ route('car-part-requests.show', $item->id) }}#answers" class="forum-replies-link">{{ $item->replies_count }} {{ \Illuminate\Support\Str::plural('reply', $item->replies_count) }}</a><button type="button" class="forum-save-btn" aria-label="Save post" aria-pressed="false" data-forum-save="{{ $item->id }}">&#9825;</button></div></div>
                         </article>
                     @empty
                         <div class="forum-post-card"><p class="mb-0">{{ __('translate.No Item Found') }}</p></div>
@@ -68,7 +71,7 @@
                     <div class="forum-widget"><h3>Trending Parts</h3>@forelse ($trendingParts as $part)<a href="{{ route('car-part-requests.index', ['q' => trim(($part->car_make ?? '') . ' ' . ($part->car_model ?? ''))]) }}">{{ trim(($part->car_make ?? '') . ' ' . ($part->car_model ?? '')) ?: 'General parts' }}</a>@empty<p>No trending parts yet.</p>@endforelse</div>
                 </aside>
             </div>
-            <nav class="forum-mobile-tabs"><a href="{{ route('car-part-requests.index') }}">Feed</a><a href="{{ route('car-part-requests.create') }}">Ask</a><a href="#top">Search</a></nav>
+            <nav class="forum-mobile-tabs"><a href="#top" data-forum-search-jump>Search</a><a href="{{ route('car-part-requests.create') }}">Ask</a></nav>
         </div>
     </section>
 </main>
@@ -94,6 +97,12 @@
     .forum-post-card .forum-card-title{font-size:22px;line-height:1.25;font-weight:850;color:#111827;margin:4px 0 8px;text-transform:capitalize}
     .forum-post-card .forum-card-description{font-size:15px;line-height:1.65;color:#6B7280;margin:0 0 14px;padding-top:10px;border-top:1px solid #F3F4F6;text-transform:capitalize}
     @media(max-width:600px){.forum-card-image-grid{grid-template-columns:1fr;max-width:none}.forum-card-image img{height:180px}.forum-post-card .forum-card-title{font-size:20px}}
+    .forum-hero h1{font-size:20px;line-height:1.45;font-weight:700;margin:0;color:#111827}
+    .forum-guidelines-link{display:inline-block;margin-top:10px;color:#b60304;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+    .forum-guidelines-link:hover{color:#8f0203}
+    .forum-actions .forum-replies-link{min-height:36px;display:inline-flex;align-items:center;border:1px solid #E5E7EB;border-radius:999px;background:#fff;padding:0 12px;color:#4B5563;text-decoration:none}
+    .forum-actions .forum-replies-link:hover{border-color:#b60304;color:#b60304}
+    @media(max-width:991px){.forum-hero h1{font-size:17px}}
 </style>
 @endpush
 
@@ -134,5 +143,16 @@
             });
         });
     })();
+
+    // Bottom bar "Search": go to the top and put the cursor in the search box.
+    document.querySelectorAll('[data-forum-search-jump]').forEach(function (link) {
+        link.addEventListener('click', function (e) {
+            const input = document.querySelector('.forum-search input[name="q"]');
+            if (!input) return;
+            e.preventDefault();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            setTimeout(function () { input.focus({ preventScroll: true }); }, 350);
+        });
+    });
 </script>
 @endpush

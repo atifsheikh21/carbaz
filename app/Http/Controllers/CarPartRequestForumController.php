@@ -27,6 +27,9 @@ class CarPartRequestForumController extends Controller
 
         $requests = CarPartRequest::with('user')
             ->withCount('replies')
+            ->withCount(['votes as upvotes_count' => function ($query) {
+                $query->where('type', 'up');
+            }])
             ->withMax('replies', 'created_at')
             ->when($category !== '', function ($query) use ($category) {
                 $query->where('category', $category);
@@ -59,6 +62,11 @@ class CarPartRequestForumController extends Controller
             'category' => $category,
             'categories' => $this->categories,
         ]);
+    }
+
+    public function guidelines()
+    {
+        return view('car_part_requests.guidelines');
     }
 
     public function create()

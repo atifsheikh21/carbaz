@@ -75,7 +75,7 @@
                                 <a href="{{ route('login') }}" class="forum-vote-btn">▼ Downvote <span class="forum-vote-count">{{ $downvotes }}</span></a>
                             @endauth
                             <button type="button" onclick="forumShare(this)">Share</button>
-                            <button type="button" aria-label="Report" onclick="forumReport()">⚑</button>
+                            <button type="button" onclick="forumReport()">Report</button>
                             @if($authUserId && $authUserId === (int)$request->user_id)
                                 <a href="{{ route('car-part-requests.edit', $request->id) }}" class="forum-action-btn forum-action-edit">✏ Edit</a>
                                 <form method="POST" action="{{ route('car-part-requests.delete', $request->id) }}" style="display:inline;" onsubmit="return confirm('Delete this post and all its replies?')">
@@ -87,8 +87,8 @@
                         </div>
                     </article>
 
-                    <div class="forum-answer-header">
-                        <h2>{{ $request->replies->count() }} Answers</h2>
+                    <div class="forum-answer-header" id="answers">
+                        <h2>{{ $request->replies->count() }} {{ \Illuminate\Support\Str::plural('Answer', $request->replies->count()) }}</h2>
                         <span>Best Answer → Most Upvoted → Chronological</span>
                     </div>
 
@@ -169,7 +169,7 @@
                 </section>
                 <aside class="forum-right"><div class="forum-widget"><h3>Related Questions</h3>@forelse ($relatedQuestions as $related)<a href="{{ route('car-part-requests.show', $related->id) }}">{{ $related->title }}</a>@empty<p>No related questions yet.</p>@endforelse</div></aside>
             </div>
-            <nav class="forum-mobile-tabs"><a href="{{ route('car-part-requests.index') }}">Feed</a><a href="{{ route('car-part-requests.create') }}">Ask</a><a href="#top">Top</a></nav>
+            <nav class="forum-mobile-tabs"><a href="#top" data-forum-search-jump>Search</a><a href="{{ route('car-part-requests.create') }}">Ask</a></nav>
         </div>
     </section>
 </main>
@@ -229,6 +229,15 @@
     .forum-offer-input{margin-top:10px}
     .forum-rich-editor{margin-bottom:0;resize:vertical}
     .forum-mobile-tabs{display:none}
+    .forum-answer-header{scroll-margin-top:150px}
+    /* Mobile/tablet header: logo + Ask on the first line, search full width below
+       (it was being squeezed to a few pixels between them). */
+    @media(max-width:991px){
+        .forum-topbar{flex-wrap:wrap;gap:10px}
+        .forum-topbar .forum-logo{flex:1 1 auto}
+        .forum-topbar .forum-search{order:5;flex:0 0 100%}
+        .forum-topbar .forum-ask{min-height:40px;padding:0 14px}
+    }
     @media(max-width:767px){
         .forum-detail-grid{grid-template-columns:1fr}
         .forum-right{display:none}
@@ -276,6 +285,16 @@ function forumToast(msg) {
 function forumReport() {
     forumToast('Thank you — this post has been flagged for review.');
 }
+// Bottom bar "Search": go to the top and put the cursor in the search box.
+document.querySelectorAll('[data-forum-search-jump]').forEach(function (link) {
+    link.addEventListener('click', function (e) {
+        var input = document.querySelector('.forum-search input[name="q"]');
+        if (!input) return;
+        e.preventDefault();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setTimeout(function () { input.focus({ preventScroll: true }); }, 350);
+    });
+});
 function toggleReplyEdit(id) {
     var form = document.getElementById('reply-edit-form-' + id);
     var body = document.getElementById('reply-body-' + id);
