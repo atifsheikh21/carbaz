@@ -6,6 +6,7 @@ use App\Models\CarPartRequest;
 use App\Models\CarPartRequestReply;
 use App\Models\CarPartRequestVote;
 use App\Models\CarPartRequestReplyVote;
+use App\Models\CarPartRequestSave;
 use App\Models\User;
 use App\Jobs\SendForumHelperNotificationJob;
 use App\Helpers\MailHelper;
@@ -24,8 +25,15 @@ class CarPartRequestForumController extends Controller
         $sort = (string) $request->query('sort', 'latest');
         $search = trim((string) $request->query('q', ''));
         $category = trim((string) $request->query('category', ''));
+        $authUserId = Auth::guard('web')->id();
+        $savedOnly = $authUserId && $request->boolean('saved');
 
         $requests = CarPartRequest::with('user')
+            ->when($savedOnly, function ($query) use ($authUserId) {
+                $query->whereHas('saves', function ($q) use ($authUserId) {
+                    $q->where('user_id', $authUserId);
+                });
+            })
             ->withCount('replies')
             ->withCount(['votes as upvotes_count' => function ($query) {
                 $query->where('type', 'up');
@@ -55,13 +63,79 @@ class CarPartRequestForumController extends Controller
 
         $requests = $requests->paginate(15)->withQueryString();
 
+        $savedIds = [];
+        if ($authUserId) {
+            $savedIds = CarPartRequestSave::where('user_id', $authUserId)
+                ->whereIn('car_part_request_id', $requests->pluck('id'))
+                ->pluck('car_part_request_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+        }
+
         return view('car_part_requests.index', [
             'requests' => $requests,
             'sort' => $sort,
             'search' => $search,
             'category' => $category,
             'categories' => $this->categories,
+            'savedOnly' => $savedOnly,
+            'savedIds' => $savedIds,
         ]);
+    }
+
+    /**
+     * Heart button: save / unsave a Part Help post for the signed-in user.
+     */
+    public function toggleSave(Request $request, $id)
+    {
+        $requestModel = CarPartRequest::findOrFail($id);
+        $userId = Auth::guard('web')->id();
+
+        $existing = CarPartRequestSave::where('car_part_request_id', $requestModel->id)
+            ->where('user_id', $userId)
+            ->first();
+
+        if ($existing) {
+            $existing->delete();
+            $saved = false;
+        } else {
+            CarPartRequestSave::firstOrCreate([
+                'car_part_request_id' => $requestModel->id,
+                'user_id' => $userId,
+            ]);
+            $saved = true;
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(['saved' => $saved]);
+        }
+
+        return redirect()->back();
+    }
+
+    /**
+     * One-time move of hearts that were stored only in the browser
+     * (older version of the forum) into the user's account.
+     */
+    public function syncSaves(Request $request)
+    {
+        $ids = collect((array) $request->input('ids', []))
+            ->filter(fn ($id) => is_numeric($id))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->take(200);
+
+        $userId = Auth::guard('web')->id();
+        $existingPosts = CarPartRequest::whereIn('id', $ids)->pluck('id');
+
+        foreach ($existingPosts as $postId) {
+            CarPartRequestSave::firstOrCreate([
+                'car_part_request_id' => $postId,
+                'user_id' => $userId,
+            ]);
+        }
+
+        return response()->json(['synced' => $existingPosts->count()]);
     }
 
     public function guidelines()
@@ -240,6 +314,7 @@ class CarPartRequestForumController extends Controller
 
         $requestModel->replies()->delete();
         $requestModel->votes()->delete();
+        $requestModel->saves()->delete();
         $requestModel->delete();
 
         $notification = ['messege' => 'Post deleted successfully.', 'alert-type' => 'success'];

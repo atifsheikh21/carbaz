@@ -11,6 +11,8 @@
     $topContributors = $topContributors ?? collect();
     $trendingParts = $trendingParts ?? collect();
     $authUserId = auth('web')->id();
+    $savedOnly = $savedOnly ?? false;
+    $savedIds = $savedIds ?? [];
 @endphp
 <main>
     <section class="forum-shell">
@@ -31,7 +33,11 @@
                         <h1>Get help finding the part you need by sending a part request to other members.</h1>
                         <a href="{{ route('car-part-requests.guidelines') }}" class="forum-guidelines-link">Part help forum guidelines &rarr;</a>
                     </div>
-                    <div class="forum-sortbar">@foreach ($sorts as $key => $label)<a href="{{ route('car-part-requests.index', array_filter(['q' => $search ?: null, 'sort' => $key])) }}" class="{{ $sort === $key ? 'active' : '' }}">{{ $label }}</a>@endforeach</div>
+                    <div class="forum-sortbar">@foreach ($sorts as $key => $label)<a href="{{ route('car-part-requests.index', array_filter(['q' => $search ?: null, 'sort' => $key])) }}" class="{{ !$savedOnly && $sort === $key ? 'active' : '' }}">{{ $label }}</a>@endforeach
+                        @if($authUserId)
+                            <a href="{{ route('car-part-requests.index', ['saved' => 1]) }}" class="forum-saved-tab {{ $savedOnly ? 'active' : '' }}">&#9829; Saved</a>
+                        @endif
+                    </div>
                     @forelse ($requests as $item)
                         <article class="forum-post-card">
                             <div class="forum-card-tag">{{ trim(($item->car_make ?: 'Part Help') . ' · ' . ($item->car_model ?: 'General'), ' ·') }}</div>
@@ -59,10 +65,14 @@
                                     </form>
                                 </div>
                             @endif
-                            <div class="forum-card-meta"><div class="forum-author"><span>@if($item->user?->image)<img src="{{ getImageOrPlaceholder($item->user->image,'40x40') }}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;">@else{{ strtoupper(substr($item->user?->name ?? 'U', 0, 1)) }}@endif</span><strong>{{ $item->user?->name ?? 'Community member' }}</strong><em>{{ $item->created_at?->diffForHumans() }}</em></div><div class="forum-actions"><span>&#9650; {{ (int) ($item->upvotes_count ?? 0) }}</span><a href="{{ route('car-part-requests.show', $item->id) }}#answers" class="forum-replies-link">{{ $item->replies_count }} {{ \Illuminate\Support\Str::plural('reply', $item->replies_count) }}</a><button type="button" class="forum-save-btn" aria-label="Save post" aria-pressed="false" data-forum-save="{{ $item->id }}">&#9825;</button></div></div>
+                            <div class="forum-card-meta"><div class="forum-author"><span>@if($item->user?->image)<img src="{{ getImageOrPlaceholder($item->user->image,'40x40') }}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;">@else{{ strtoupper(substr($item->user?->name ?? 'U', 0, 1)) }}@endif</span><strong>{{ $item->user?->name ?? 'Community member' }}</strong><em>{{ $item->created_at?->diffForHumans() }}</em></div><div class="forum-actions"><span>&#9650; {{ (int) ($item->upvotes_count ?? 0) }}</span><a href="{{ route('car-part-requests.show', $item->id) }}#answers" class="forum-replies-link">{{ $item->replies_count }} {{ \Illuminate\Support\Str::plural('reply', $item->replies_count) }}</a>@if($authUserId)@php $isSaved = in_array((int) $item->id, $savedIds, true); @endphp<button type="button" class="forum-save-btn {{ $isSaved ? 'is-saved' : '' }}" aria-label="{{ $isSaved ? 'Saved' : 'Save post' }}" title="{{ $isSaved ? 'Saved' : 'Save post' }}" aria-pressed="{{ $isSaved ? 'true' : 'false' }}" data-forum-save="{{ $item->id }}" data-save-url="{{ route('car-part-requests.save', $item->id) }}">{!! $isSaved ? '&#9829;' : '&#9825;' !!}</button>@else<a href="{{ route('login') }}" class="forum-save-btn forum-save-login" aria-label="Sign in to save posts" title="Sign in to save posts">&#9825;</a>@endif</div></div>
                         </article>
                     @empty
-                        <div class="forum-post-card"><p class="mb-0">{{ __('translate.No Item Found') }}</p></div>
+                        @if($savedOnly)
+                            <div class="forum-post-card"><p class="mb-0">You haven't saved any posts yet. Tap the &#9825; on a post to save it here.</p></div>
+                        @else
+                            <div class="forum-post-card"><p class="mb-0">{{ __('translate.No Item Found') }}</p></div>
+                        @endif
                     @endforelse
                     <div class="forum-pagination">{{ $requests->links('pagination_box') }}</div>
                 </section>
@@ -102,6 +112,10 @@
     .forum-guidelines-link:hover{color:#8f0203}
     .forum-actions .forum-replies-link{min-height:36px;display:inline-flex;align-items:center;border:1px solid #E5E7EB;border-radius:999px;background:#fff;padding:0 12px;color:#4B5563;text-decoration:none}
     .forum-actions .forum-replies-link:hover{border-color:#b60304;color:#b60304}
+    .forum-actions .forum-save-login{width:44px;min-height:36px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #E5E7EB;border-radius:999px;background:#fff;color:#4B5563;text-decoration:none}
+    .forum-save-btn[disabled]{opacity:.6}
+    .forum-sortbar .forum-saved-tab{margin-left:auto}
+    @media(max-width:600px){.forum-sortbar .forum-saved-tab{margin-left:0}}
     @media(max-width:991px){.forum-hero h1{font-size:17px}}
 </style>
 @endpush
@@ -109,39 +123,69 @@
 @push('js_section')
 <script>
     (function () {
-        const storageKey = 'forumSavedPartHelpPosts';
-        let saved = [];
+        // Hearts are saved to the signed-in user's account ("Saved" tab).
+        const csrf = "{{ csrf_token() }}";
+        const savedOnly = {{ $savedOnly ? 'true' : 'false' }};
+        const isLoggedIn = {{ $authUserId ? 'true' : 'false' }};
+        const legacyKey = 'forumSavedPartHelpPosts';
 
-        try {
-            saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
-        } catch (e) {
-            saved = [];
-        }
-
-        function persist() {
-            localStorage.setItem(storageKey, JSON.stringify(saved));
-        }
-
-        function render(button) {
-            const id = button.dataset.forumSave;
-            const isSaved = saved.includes(id);
+        function render(button, isSaved) {
             button.classList.toggle('is-saved', isSaved);
             button.setAttribute('aria-pressed', isSaved ? 'true' : 'false');
             button.innerHTML = isSaved ? '&#9829;' : '&#9825;';
             button.title = isSaved ? 'Saved' : 'Save post';
+            button.setAttribute('aria-label', button.title);
         }
 
         document.querySelectorAll('[data-forum-save]').forEach(function (button) {
-            render(button);
             button.addEventListener('click', function () {
-                const id = button.dataset.forumSave;
-                saved = saved.includes(id) ? saved.filter(function (savedId) {
-                    return savedId !== id;
-                }) : saved.concat(id);
-                persist();
-                render(button);
+                const wasSaved = button.classList.contains('is-saved');
+                render(button, !wasSaved);
+                button.disabled = true;
+
+                fetch(button.dataset.saveUrl, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin'
+                }).then(function (res) {
+                    if (res.status === 401) { window.location.href = "{{ route('login') }}"; return null; }
+                    if (!res.ok) { throw new Error('save failed'); }
+                    return res.json();
+                }).then(function (data) {
+                    if (!data) return;
+                    render(button, !!data.saved);
+                    if (savedOnly && !data.saved) {
+                        const card = button.closest('.forum-post-card');
+                        if (card) { card.style.transition = 'opacity .2s'; card.style.opacity = '0'; setTimeout(function () { card.remove(); }, 220); }
+                    }
+                }).catch(function () {
+                    render(button, wasSaved);
+                    alert('Could not save this post. Please try again.');
+                }).finally(function () {
+                    button.disabled = false;
+                });
             });
         });
+
+        // One-time move of hearts saved only in this browser (old version) into the account.
+        if (isLoggedIn) {
+            let legacy = [];
+            try { legacy = JSON.parse(localStorage.getItem(legacyKey) || '[]'); } catch (e) { legacy = []; }
+            if (Array.isArray(legacy) && legacy.length) {
+                fetch("{{ route('car-part-requests.saves.sync') }}", {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ ids: legacy })
+                }).then(function (res) {
+                    if (!res.ok) return;
+                    try { localStorage.removeItem(legacyKey); } catch (e) {}
+                    document.querySelectorAll('[data-forum-save]').forEach(function (button) {
+                        if (legacy.map(String).includes(String(button.dataset.forumSave))) { render(button, true); }
+                    });
+                }).catch(function () {});
+            }
+        }
     })();
 
     // Bottom bar "Search": go to the top and put the cursor in the search box.

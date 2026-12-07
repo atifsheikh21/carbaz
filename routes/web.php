@@ -202,6 +202,8 @@ Route::group(['middleware' => ['XSS', 'DEMO']], function () {
                 Route::put('/forum/car-part-requests/{id}', 'updateRequest')->whereNumber('id')->name('car-part-requests.update');
                 Route::delete('/forum/car-part-requests/{id}', 'deleteRequest')->whereNumber('id')->name('car-part-requests.delete');
                 Route::post('/forum/car-part-requests/{id}/vote', 'voteRequest')->whereNumber('id')->name('car-part-requests.vote');
+                Route::post('/forum/car-part-requests/{id}/save', 'toggleSave')->whereNumber('id')->name('car-part-requests.save');
+                Route::post('/forum/car-part-requests/saves/sync', 'syncSaves')->name('car-part-requests.saves.sync');
                 Route::post('/forum/car-part-request-replies/{id}/vote', 'voteReply')->whereNumber('id')->name('car-part-requests.reply.vote');
                 Route::put('/forum/car-part-request-replies/{id}', 'updateReply')->whereNumber('id')->name('car-part-requests.reply.update');
                 Route::delete('/forum/car-part-request-replies/{id}', 'deleteReply')->whereNumber('id')->name('car-part-requests.reply.delete');

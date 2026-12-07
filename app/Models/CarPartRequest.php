@@ -38,4 +38,9 @@ class CarPartRequest extends Model
     {
         return $this->hasMany(CarPartRequestVote::class, 'car_part_request_id');
     }
+
+    public function saves(): HasMany
+    {
+        return $this->hasMany(CarPartRequestSave::class, 'car_part_request_id');
+    }
 }
