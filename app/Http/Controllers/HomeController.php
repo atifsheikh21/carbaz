@@ -891,7 +891,11 @@ class HomeController extends Controller
             ->orderBy('engine_size')
             ->pluck('engine_size');
 
-        $cars = Car::with('dealer', 'brand', 'front_translate', 'city')
+        $cars = Car::with(['dealer', 'brand', 'front_translate', 'city',
+                // mobile listing cards show all photos in a swipe slider
+                'galleries' => function ($query) {
+                    $query->select('id', 'car_id', 'image')->orderBy('id');
+                }])
             ->withCount('galleries')
             ->where(function ($query) {
             $query->where('expired_date', null)

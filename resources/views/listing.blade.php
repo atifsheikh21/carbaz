@@ -222,10 +222,30 @@
                         <div class="lp-mobile-card__top-right">{{ $sellerLocation ?: ' ' }}</div>
                     </div>
 
-                    <div class="lp-mobile-card__media">
-                        <div class="lp-mobile-card__media-link">
-                            <img src="{{ getImageOrPlaceholder($car->thumb_image, '640x480') }}" alt="thumb">
+                    @php
+                        $slideImages = $car->relationLoaded('galleries')
+                            ? $car->galleries->pluck('image')->filter()->values()->all()
+                            : [];
+                        if (count($slideImages) === 0) {
+                            $slideImages = [$car->thumb_image];
+                        }
+                        $slideCount = count($slideImages);
+                    @endphp
+                    <div class="lp-mobile-card__media {{ $slideCount > 1 ? 'lp-mobile-card__media--slider' : '' }}">
+                        <div class="lp-slider__track" @if($slideCount > 1) data-lp-slider @endif>
+                            @foreach($slideImages as $slideIndex => $slideImage)
+                                <a class="lp-slider__slide" href="{{ route('listing', $car->slug) }}" aria-label="{{ strtoupper(trim((string) html_decode($car->title))) }} – photo {{ $slideIndex + 1 }} of {{ $slideCount }}">
+                                    <img src="{{ getImageOrPlaceholder($slideImage, '640x480') }}" alt="{{ trim((string) html_decode($car->title)) }}" @if($slideIndex > 0) loading="lazy" @endif draggable="false">
+                                </a>
+                            @endforeach
                         </div>
+                        @if($slideCount > 1)
+                            <div class="lp-slider__dots" aria-hidden="true">
+                                @foreach($slideImages as $slideIndex => $slideImage)
+                                    <span class="{{ $slideIndex === 0 ? 'is-active' : '' }}"></span>
+                                @endforeach
+                            </div>
+                        @endif
                         <div class="lp-mobile-card__heart">
                             @guest('web')
                                 <a href="javascript:;" class="before_auth_wishlist" aria-label="wishlist"></a>
@@ -236,7 +256,7 @@
                                 <a href="{{ route('user.add-to-wishlist', $car->id) }}" class="{{ $isInWishlist ? 'active' : '' }}" aria-label="wishlist"></a>
                             @endguest
                         </div>
-                        @if($picsCount > 0)
+                        @if($picsCount > 0 && $slideCount <= 1)
                             <div class="lp-mobile-card__pics">+{{ $picsCount }} PIC</div>
                         @endif
                     </div>
@@ -341,6 +361,63 @@
 
     @push('style_section')
     <style>
+        /* Mobile card photo slider (swipe, with dots) */
+        .lp-mobile-card__media{
+            position:relative;
+            z-index:2; /* above the card's full-size link so swipes reach the slider */
+            overflow:hidden;
+        }
+        .lp-slider__track{
+            display:flex;
+            overflow-x:auto;
+            overflow-y:hidden;
+            scroll-snap-type:x mandatory;
+            scroll-behavior:smooth;
+            -webkit-overflow-scrolling:touch;
+            overscroll-behavior-x:contain;
+            scrollbar-width:none;
+        }
+        .lp-slider__track::-webkit-scrollbar{
+            display:none;
+        }
+        .lp-slider__slide{
+            flex:0 0 100%;
+            min-width:100%;
+            scroll-snap-align:start;
+            scroll-snap-stop:always;
+            display:block;
+        }
+        .lp-slider__slide img{
+            -webkit-user-drag:none;
+            user-select:none;
+        }
+        .lp-slider__dots{
+            position:absolute;
+            left:0;
+            right:0;
+            bottom:12px;
+            display:flex;
+            justify-content:center;
+            align-items:center;
+            gap:6px;
+            pointer-events:none;
+        }
+        .lp-slider__dots span{
+            width:8px;
+            height:8px;
+            border-radius:999px;
+            background:rgba(255,255,255,.75);
+            box-shadow:0 1px 3px rgba(0,0,0,.35);
+            transition:width .2s ease, background .2s ease;
+        }
+        .lp-slider__dots span.is-active{
+            width:26px;
+            background:#fff;
+        }
+        .lp-mobile-card__media .lp-mobile-card__heart{
+            z-index:4;
+        }
+
         .dealer-mobile-card-link{
             display:none;
         }
@@ -1543,6 +1620,39 @@
 (function(){
     window.addEventListener('pageshow', function(e){
         if (e.persisted) { window.location.reload(); }
+    });
+})();
+</script>
+@endpush
+
+@push('js_section')
+<script>
+// Mobile listing cards: keep the slider dots in step with the swiped photo.
+(function () {
+    document.querySelectorAll('[data-lp-slider]').forEach(function (track) {
+        var dots = track.parentElement.querySelectorAll('.lp-slider__dots span');
+        if (!dots.length) return;
+        var current = 0;
+        var ticking = false;
+
+        function update() {
+            ticking = false;
+            var width = track.clientWidth || 1;
+            var index = Math.round(track.scrollLeft / width);
+            if (index < 0) index = 0;
+            if (index > dots.length - 1) index = dots.length - 1;
+            if (index === current) return;
+            dots[current].classList.remove('is-active');
+            dots[index].classList.add('is-active');
+            current = index;
+        }
+
+        track.addEventListener('scroll', function () {
+            if (!ticking) {
+                ticking = true;
+                window.requestAnimationFrame(update);
+            }
+        }, { passive: true });
     });
 })();
 </script>
