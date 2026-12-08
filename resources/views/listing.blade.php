@@ -418,6 +418,60 @@
             z-index:4;
         }
 
+        /* Desktop list card photo slider */
+        .listing-list-media .lp-dslider{
+            position:absolute;
+            inset:0;
+        }
+        .listing-list-media .lp-dslider__track,
+        .listing-list-media .lp-dslider__track .lp-slider__slide{
+            height:100%;
+        }
+        .listing-list-media .lp-dslider__dots{
+            bottom:10px;
+            gap:5px;
+        }
+        .listing-list-media .lp-dslider__dots span{
+            width:7px;
+            height:7px;
+        }
+        .listing-list-media .lp-dslider__dots span.is-active{
+            width:20px;
+        }
+        .lp-dslider__nav{
+            position:absolute;
+            top:50%;
+            transform:translateY(-50%);
+            z-index:3;
+            width:32px;
+            height:32px;
+            border:0;
+            border-radius:50%;
+            background:rgba(255,255,255,.9);
+            color:#111;
+            font-size:22px;
+            line-height:30px;
+            text-align:center;
+            padding:0;
+            cursor:pointer;
+            box-shadow:0 1px 4px rgba(0,0,0,.3);
+            opacity:0;
+            transition:opacity .15s ease, background .15s ease;
+        }
+        .lp-dslider__nav--prev{ left:8px; }
+        .lp-dslider__nav--next{ right:8px; }
+        .listing-list-media:hover .lp-dslider__nav,
+        .lp-dslider__nav:focus-visible{
+            opacity:1;
+        }
+        .lp-dslider__nav:hover{
+            background:#fff;
+        }
+        .listing-list-media .listing-list-fav,
+        .listing-list-media .listing-list-badges{
+            z-index:3;
+        }
+
         .dealer-mobile-card-link{
             display:none;
         }
@@ -1074,10 +1128,35 @@
                                                 </a>
                                             @endif
 
+                                            @php
+                                                $deskSlides = $car->relationLoaded('galleries')
+                                                    ? $car->galleries->pluck('image')->filter()->values()->all()
+                                                    : [];
+                                                if (count($deskSlides) === 0) {
+                                                    $deskSlides = [$car->thumb_image];
+                                                }
+                                                $deskSlideCount = count($deskSlides);
+                                                $deskTitle = trim((string) html_decode($car->title));
+                                            @endphp
                                             <div class="listing-list-media">
-                                                <a href="{{ route('listing', $car->slug) }}">
-                                                    <img src="{{ getImageOrPlaceholder($car->thumb_image, '330x215') }}" alt="thumb">
-                                                </a>
+                                                <div class="lp-dslider" @if($deskSlideCount > 1) data-lp-dslider @endif>
+                                                    <div class="lp-slider__track lp-dslider__track" @if($deskSlideCount > 1) data-lp-slider @endif>
+                                                        @foreach($deskSlides as $deskIndex => $deskImage)
+                                                            <a class="lp-slider__slide" href="{{ route('listing', $car->slug) }}" aria-label="{{ $deskTitle }} – photo {{ $deskIndex + 1 }} of {{ $deskSlideCount }}">
+                                                                <img src="{{ getImageOrPlaceholder($deskImage, '660x430') }}" alt="{{ $deskTitle }}" @if($deskIndex > 0) loading="lazy" @endif draggable="false">
+                                                            </a>
+                                                        @endforeach
+                                                    </div>
+                                                    @if($deskSlideCount > 1)
+                                                        <button type="button" class="lp-dslider__nav lp-dslider__nav--prev" data-dir="-1" aria-label="Previous photo">&#8249;</button>
+                                                        <button type="button" class="lp-dslider__nav lp-dslider__nav--next" data-dir="1" aria-label="Next photo">&#8250;</button>
+                                                        <div class="lp-slider__dots lp-dslider__dots" aria-hidden="true">
+                                                            @foreach($deskSlides as $deskIndex => $deskImage)
+                                                                <span class="{{ $deskIndex === 0 ? 'is-active' : '' }}"></span>
+                                                            @endforeach
+                                                        </div>
+                                                    @endif
+                                                </div>
 
                                                 @guest('web')
                                                     <a href="javascript:;" class="listing-list-fav before_auth_wishlist" aria-label="wishlist">
@@ -1653,6 +1732,24 @@
                 window.requestAnimationFrame(update);
             }
         }, { passive: true });
+    });
+
+    // Desktop cards: prev / next arrows (wrap around at the ends).
+    document.querySelectorAll('[data-lp-dslider]').forEach(function (slider) {
+        var track = slider.querySelector('[data-lp-slider]');
+        if (!track) return;
+        slider.querySelectorAll('.lp-dslider__nav').forEach(function (btn) {
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var width = track.clientWidth || 1;
+                var count = track.children.length;
+                var index = Math.round(track.scrollLeft / width) + parseInt(btn.dataset.dir, 10);
+                if (index < 0) index = count - 1;
+                if (index > count - 1) index = 0;
+                track.scrollTo({ left: index * width, behavior: 'smooth' });
+            });
+        });
     });
 })();
 </script>
