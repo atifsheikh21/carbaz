@@ -48,13 +48,14 @@ class AdReported extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $subject = 'Ad Reported';
+        $type = $this->report->type_label;
 
         return (new MailMessage)
-            ->subject($subject)
-            ->line('An ad has been reported.')
+            ->subject($type . ' reported on CarNPart')
+            ->line('A ' . strtolower($type) . ' has been reported and is waiting for your review in the admin panel (Reports).')
             ->line('Reason: ' . $this->report->reason)
             ->line('Details: ' . ($this->report->details ?: '-'))
-            ->action('View Ad', $this->adUrl);
+            ->line('Review it here: ' . route('admin.ad-reports.index'))
+            ->action('View reported content', $this->adUrl);
     }
 }

@@ -589,6 +589,7 @@ class HomeController extends Controller
 
         $forum_discussions = Cache::remember($cache_key_prefix . '.forum_discussions', 300, function () {
             return CarPartRequest::with('user')
+                ->visible()
                 ->orderBy('id', 'desc')
                 ->take(5)
                 ->get();

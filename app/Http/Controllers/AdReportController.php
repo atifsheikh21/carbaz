@@ -2,18 +2,23 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AdReport;
-use App\Models\HiddenAd;
-use App\Models\Admin;
-use App\Notifications\AdReported;
 use App\Helpers\MailHelper;
+use App\Models\AdReport;
+use App\Models\Admin;
 use App\Models\CarPart;
-use Illuminate\Http\RedirectResponse;
+use App\Models\CarPartRequest;
+use App\Models\CarPartRequestReply;
+use App\Notifications\AdReported;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Modules\Car\Entities\Car;
 
+/**
+ * Members report car ads, car part ads, Part Help posts and Part Help replies.
+ * A report only goes to the admin panel (Reports page) for review; nothing is
+ * hidden automatically. The admin decides whether to remove the content.
+ */
 class AdReportController extends Controller
 {
     public function __construct()
@@ -21,59 +26,31 @@ class AdReportController extends Controller
         $this->middleware('auth:web');
     }
 
-    public function storeCar(Request $request, Car $car): RedirectResponse
+    public function storeCar(Request $request, Car $car)
     {
-        $request->validate([
-            'reason' => ['required', 'string', 'max:255'],
-            'details' => ['nullable', 'string', 'max:5000'],
-        ]);
-
-        $user = Auth::guard('web')->user();
-
-        $report = DB::transaction(function () use ($request, $user, $car) {
-            $report = AdReport::create([
-                'user_id' => $user->id,
-                'reportable_type' => Car::class,
-                'reportable_id' => $car->id,
-                'reason' => $request->reason,
-                'details' => $request->details,
-                'reporter_ip' => (string) $request->ip(),
-                'status' => 'new',
-            ]);
-
-            HiddenAd::firstOrCreate([
-                'user_id' => $user->id,
-                'hideable_type' => Car::class,
-                'hideable_id' => $car->id,
-            ], [
-                'ad_report_id' => $report->id,
-            ]);
-
-            return $report;
-        });
-
-        $adUrl = route('listing', $car->slug);
-
-        try {
-            MailHelper::setMailConfig();
-
-            $admins = Admin::query()->where('status', 'active')->get();
-            foreach ($admins as $admin) {
-                try {
-                    $admin->notify(new AdReported($report, $adUrl));
-                } catch (\Throwable $e) {
-                }
-            }
-        } catch (\Throwable $e) {
-        }
-
-        $notification = 'Thanks. Your report has been submitted.';
-        $notification = ['messege' => $notification, 'alert-type' => 'success'];
-
-        return redirect()->route('listings')->with($notification);
+        return $this->store($request, $car, route('listing', $car->slug));
     }
 
-    public function storeCarPart(Request $request, CarPart $carPart): RedirectResponse
+    public function storeCarPart(Request $request, CarPart $carPart)
+    {
+        return $this->store($request, $carPart, route('car-part', $carPart->slug));
+    }
+
+    public function storeForumPost(Request $request, $id)
+    {
+        $post = CarPartRequest::findOrFail($id);
+
+        return $this->store($request, $post, route('car-part-requests.show', $post->id));
+    }
+
+    public function storeForumReply(Request $request, $id)
+    {
+        $reply = CarPartRequestReply::findOrFail($id);
+
+        return $this->store($request, $reply, route('car-part-requests.show', $reply->car_part_request_id) . '#reply-' . $reply->id);
+    }
+
+    private function store(Request $request, Model $item, string $url)
     {
         $request->validate([
             'reason' => ['required', 'string', 'max:255'],
@@ -82,46 +59,55 @@ class AdReportController extends Controller
 
         $user = Auth::guard('web')->user();
 
-        $report = DB::transaction(function () use ($request, $user, $carPart) {
+        // One open report per member per item is enough for the admin.
+        $alreadyReported = AdReport::query()
+            ->where('user_id', $user->id)
+            ->where('reportable_type', get_class($item))
+            ->where('reportable_id', $item->getKey())
+            ->where('status', 'new')
+            ->exists();
+
+        if (!$alreadyReported) {
             $report = AdReport::create([
                 'user_id' => $user->id,
-                'reportable_type' => CarPart::class,
-                'reportable_id' => $carPart->id,
+                'reportable_type' => get_class($item),
+                'reportable_id' => $item->getKey(),
                 'reason' => $request->reason,
                 'details' => $request->details,
                 'reporter_ip' => (string) $request->ip(),
                 'status' => 'new',
             ]);
 
-            HiddenAd::firstOrCreate([
-                'user_id' => $user->id,
-                'hideable_type' => CarPart::class,
-                'hideable_id' => $carPart->id,
-            ], [
-                'ad_report_id' => $report->id,
-            ]);
+            $this->notifyAdmins($report, $url);
+        }
 
-            return $report;
-        });
+        $message = $alreadyReported
+            ? 'You have already reported this. Our team is reviewing it.'
+            : 'Thanks. Your report has been sent to our team for review.';
 
-        $adUrl = route('car-part', $carPart->slug);
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => $message]);
+        }
 
+        return redirect()->back()->with(['messege' => $message, 'alert-type' => 'success']);
+    }
+
+    private function notifyAdmins(AdReport $report, string $url): void
+    {
         try {
             MailHelper::setMailConfig();
+        } catch (\Throwable $e) {
+            // Mail settings missing: the admin still gets the in-panel notification.
+        }
 
-            $admins = Admin::query()->where('status', 'active')->get();
-            foreach ($admins as $admin) {
+        try {
+            foreach (Admin::query()->where('status', 'active')->get() as $admin) {
                 try {
-                    $admin->notify(new AdReported($report, $adUrl));
+                    $admin->notify(new AdReported($report, $url));
                 } catch (\Throwable $e) {
                 }
             }
         } catch (\Throwable $e) {
         }
-
-        $notification = 'Thanks. Your report has been submitted.';
-        $notification = ['messege' => $notification, 'alert-type' => 'success'];
-
-        return redirect()->route('car-parts')->with($notification);
     }
 }

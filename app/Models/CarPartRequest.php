@@ -24,6 +24,14 @@ class CarPartRequest extends Model
         'image_two',
     ];
 
+    /** Posts that are on the website (not removed by an admin after a report). */
+    public function scopeVisible($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('status')->orWhere('status', '!=', 'hidden');
+        });
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');

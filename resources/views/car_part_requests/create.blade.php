@@ -1,6 +1,6 @@
 @extends('layout')
 @section('title')
-    <title>{{ __('translate.Ask a Question') }} — Part Help Forum</title>
+    <title>{{ __('translate.Ask a Question') }} — Part Help Community</title>
 @endsection
 
 @section('body-content')
@@ -10,7 +10,7 @@
 
             {{-- Topbar --}}
             <div class="forum-topbar" id="top" style="display: none;">
-                <a href="{{ route('car-part-requests.index') }}" class="forum-logo">Part Help Forum</a>
+                <a href="{{ route('car-part-requests.index') }}" class="forum-logo">Part Help Community</a>
                 <form action="{{ route('car-part-requests.index') }}" method="GET" class="forum-search">
                     <input type="text" name="q" placeholder="Search questions, parts, models...">
                 </form>
@@ -21,7 +21,7 @@
             <nav class="forum-breadcrumb" aria-label="breadcrumb">
                 <a href="{{ route('home') }}">Home</a>
                 <span>/</span>
-                <a href="{{ route('car-part-requests.index') }}">Part Help Forum</a>
+                <a href="{{ route('car-part-requests.index') }}">Part Help Community</a>
                 <span>/</span>
                 <span>Ask a Question</span>
             </nav>
@@ -34,7 +34,7 @@
                             <div class="forum-composer-avatar">@if(auth('web')->user()?->image)<img src="{{ getImageOrPlaceholder(auth('web')->user()->image,'48x48') }}" alt="" style="width:48px;height:48px;border-radius:50%;object-fit:cover;">@else{{ strtoupper(substr(auth('web')->user()?->name ?? 'G', 0, 1)) }}@endif</div>
                             <div>
                                 <strong>{{ auth('web')->user()?->name }}</strong>
-                                <small>Asking publicly on Part Help Forum</small>
+                                <small>Asking publicly on Part Help Community</small>
                             </div>
                         </div>
 

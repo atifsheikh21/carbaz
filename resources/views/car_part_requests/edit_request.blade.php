@@ -8,7 +8,7 @@
     <section class="forum-shell">
         <div class="container">
             <div class="forum-topbar">
-                <a href="{{ route('car-part-requests.index') }}" class="forum-logo">Part Help Forum</a>
+                <a href="{{ route('car-part-requests.index') }}" class="forum-logo">Part Help Community</a>
                 <div style="flex:1"></div>
                 <a href="{{ route('car-part-requests.show', $requestModel->id) }}" class="forum-ask" style="background:#6b7280;">Cancel</a>
             </div>

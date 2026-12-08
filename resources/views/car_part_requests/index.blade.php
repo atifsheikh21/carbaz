@@ -18,7 +18,7 @@
     <section class="forum-shell">
         <div class="container">
             <div class="forum-topbar" id="top">
-                <a href="{{ route('car-part-requests.index') }}" class="forum-logo">Part Help Forum</a>
+                <a href="{{ route('car-part-requests.index') }}" class="forum-logo">Part Help Community</a>
                 <form action="{{ route('car-part-requests.index') }}" method="GET" class="forum-search">
                     <input type="text" name="q" value="{{ $search }}" placeholder="Search questions, parts, models...">
                     <input type="hidden" name="sort" value="{{ $sort }}">
@@ -31,7 +31,7 @@
                 <section class="forum-feed-column">
                     <div class="forum-hero">
                         <h1>Get help finding the part you need by sending a part request to other members.</h1>
-                        <a href="{{ route('car-part-requests.guidelines') }}" class="forum-guidelines-link">Part help forum guidelines &rarr;</a>
+                        <a href="{{ route('car-part-requests.guidelines') }}" class="forum-guidelines-link">Part Help Community guidelines &rarr;</a>
                     </div>
                     <div class="forum-sortbar">@foreach ($sorts as $key => $label)<a href="{{ route('car-part-requests.index', array_filter(['q' => $search ?: null, 'sort' => $key])) }}" class="{{ !$savedOnly && $sort === $key ? 'active' : '' }}">{{ $label }}</a>@endforeach
                         @if($authUserId)

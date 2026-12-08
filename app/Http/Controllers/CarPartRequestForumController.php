@@ -29,6 +29,7 @@ class CarPartRequestForumController extends Controller
         $savedOnly = $authUserId && $request->boolean('saved');
 
         $requests = CarPartRequest::with('user')
+            ->visible() // skips posts removed by an admin after a report
             ->when($savedOnly, function ($query) use ($authUserId) {
                 $query->whereHas('saves', function ($q) use ($authUserId) {
                     $q->where('user_id', $authUserId);
@@ -191,7 +192,13 @@ class CarPartRequestForumController extends Controller
         $requestModel = CarPartRequest::with(['user', 'replies.user', 'replies.votes', 'votes'])
             ->findOrFail($id);
 
+        // Posts removed by an admin after a report are only visible to their author.
+        if ($requestModel->status === 'hidden' && Auth::guard('web')->id() !== (int) $requestModel->user_id) {
+            abort(404);
+        }
+
         $relatedQuestions = CarPartRequest::where('id', '!=', $id)
+            ->visible()
             ->where(function ($q) use ($requestModel) {
                 $q->where('car_make', $requestModel->car_make)
                   ->orWhere('car_model', $requestModel->car_model);

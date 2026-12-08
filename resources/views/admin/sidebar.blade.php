@@ -35,7 +35,7 @@
 
                         <li><a href="{{ route('admin.car-part.index') }}"><span class="menu-bar__text"><span class="menu-bar__name">{{ __('translate.Car Parts') }}</span></span></a></li>
 
-                        <li><a href="{{ route('admin.ad-reports.index') }}"><span class="menu-bar__text"><span class="menu-bar__name">Ad Reports</span></span></a></li>
+                        <li><a href="{{ route('admin.ad-reports.index') }}"><span class="menu-bar__text"><span class="menu-bar__name">Reports</span>@php try { $__newReports = \App\Models\AdReport::where('status', 'new')->count(); } catch (\Throwable $e) { $__newReports = 0; } @endphp @if($__newReports > 0)<span style="margin-left:6px;background:#b60304;color:#fff;border-radius:999px;padding:0 7px;font-size:11px;font-weight:700;line-height:18px;">{{ $__newReports }}</span>@endif</span></a></li>
 
                         <li><a href="{{ route('admin.awaiting-car') }}"><span class="menu-bar__text"><span class="menu-bar__name">{{ __('translate.Awaiting Car') }}</span></span></a></li>
 

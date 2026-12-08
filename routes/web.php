@@ -99,6 +99,8 @@ Route::group(['middleware' => ['XSS', 'DEMO']], function () {
         Route::middleware(['auth:web'])->group(function () {
             Route::post('/report/car/{car}', [AdReportController::class, 'storeCar'])->name('report.car');
             Route::post('/report/car-part/{carPart}', [AdReportController::class, 'storeCarPart'])->name('report.car-part');
+            Route::post('/report/part-help/{id}', [AdReportController::class, 'storeForumPost'])->whereNumber('id')->name('report.forum-post');
+            Route::post('/report/part-help-reply/{id}', [AdReportController::class, 'storeForumReply'])->whereNumber('id')->name('report.forum-reply');
         });
 
         Route::middleware(['auth:web'])->group(function () {
@@ -258,6 +260,9 @@ Route::group(['middleware' => ['XSS', 'DEMO']], function () {
             Route::get('dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
 
             Route::get('ad-reports', [AdminAdReportController::class, 'index'])->name('ad-reports.index');
+            Route::post('ad-reports/{id}/dismiss', [AdminAdReportController::class, 'dismiss'])->whereNumber('id')->name('ad-reports.dismiss');
+            Route::post('ad-reports/{id}/remove', [AdminAdReportController::class, 'removeContent'])->whereNumber('id')->name('ad-reports.remove');
+            Route::post('ad-reports/{id}/restore', [AdminAdReportController::class, 'restoreContent'])->whereNumber('id')->name('ad-reports.restore');
 
             Route::controller(AdminProfileController::class)->group(function () {
                 Route::get('edit-profile', 'edit_profile')->name('edit-profile');

@@ -262,7 +262,7 @@
                         <div class="login-form-item three">
                             <div class="login-form-inner forum-helper-optin">
                                 <label class="form-label d-flex align-items-center gap-2">
-                                    <span>Would you like to join our Part Help Forum as a volunteer helper or you can earn money by selling part ? Helpers receive email alerts for new part requests and can respond directly to community members.</span>
+                                    <span>Would you like to join our Part Help Community as a volunteer helper or you can earn money by selling part ? Helpers receive email alerts for new part requests and can respond directly to community members.</span>
                                     <span class="forum-helper-tooltip" title="You can change this preference anytime in your account settings.">ℹ</span>
                                 </label>
                                 <div class="forum-helper-toggle-group">

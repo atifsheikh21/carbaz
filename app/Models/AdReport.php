@@ -29,4 +29,15 @@ class AdReport extends Model
     {
         return $this->morphTo();
     }
+
+    /** Human label for what was reported (Car ad, Part ad, Part Help post / reply). */
+    public function getTypeLabelAttribute(): string
+    {
+        return [
+            \Modules\Car\Entities\Car::class => 'Car ad',
+            CarPart::class => 'Car part ad',
+            CarPartRequest::class => 'Part Help post',
+            CarPartRequestReply::class => 'Part Help reply',
+        ][$this->reportable_type] ?? class_basename($this->reportable_type);
+    }
 }

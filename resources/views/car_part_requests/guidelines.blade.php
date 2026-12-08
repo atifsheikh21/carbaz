@@ -1,6 +1,6 @@
 @extends('layout')
 @section('title')
-    <title>{{ __('Part Help Forum Guidelines') }}</title>
+    <title>{{ __('Part Help Community Guidelines') }}</title>
 @endsection
 
 @section('body-content')
@@ -8,15 +8,15 @@
     <section class="forum-shell">
         <div class="container">
             <article class="forum-guidelines">
-                <a href="{{ route('car-part-requests.index') }}" class="forum-guidelines__back">&larr; {{ __('Back to Part Help Forum') }}</a>
-                <h1>{{ __('Part Help Forum Guidelines') }}</h1>
+                <a href="{{ route('car-part-requests.index') }}" class="forum-guidelines__back">&larr; {{ __('Back to Part Help Community') }}</a>
+                <h1>{{ __('Part Help Community Guidelines') }}</h1>
                 <p class="forum-guidelines__intro">
-                    {{ __('The Part Help Forum lets members help each other find car parts and answer part questions. Please follow these simple guidelines so everyone gets quick, useful answers.') }}
+                    {{ __('The Part Help Community lets members help each other find car parts and answer part questions. Please follow these simple guidelines so everyone gets quick, useful answers.') }}
                 </p>
 
                 <h2>{{ __('Before you post') }}</h2>
                 <ul>
-                    <li>{{ __('Search the forum first – your question may already have an answer.') }}</li>
+                    <li>{{ __('Search the community first – your question may already have an answer.') }}</li>
                     <li>{{ __('Choose the category that best matches the part (Engine, Electrical, Body, etc.).') }}</li>
                 </ul>
 

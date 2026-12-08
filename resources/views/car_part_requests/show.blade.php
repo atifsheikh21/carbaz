@@ -16,7 +16,7 @@
     <section class="forum-shell">
         <div class="container">
             <div class="forum-topbar" id="top">
-                <a href="{{ route('car-part-requests.index') }}" class="forum-logo">Part Help Forum</a>
+                <a href="{{ route('car-part-requests.index') }}" class="forum-logo">Part Help Community</a>
                 <form action="{{ route('car-part-requests.index') }}" method="GET" class="forum-search"><input type="text" name="q" placeholder="Search related questions..."></form>
                 <a href="{{ route('car-part-requests.create') }}" class="forum-ask">Ask a Question</a>
                 <div class="forum-avatar">@if(auth('web')->user()?->image)<img src="{{ getImageOrPlaceholder(auth('web')->user()->image,'40x40') }}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;">@else{{ strtoupper(substr(auth('web')->user()?->name ?? 'G', 0, 1)) }}@endif</div>
@@ -75,7 +75,15 @@
                                 <a href="{{ route('login') }}" class="forum-vote-btn">▼ Downvote <span class="forum-vote-count">{{ $downvotes }}</span></a>
                             @endauth
                             <button type="button" onclick="forumShare(this)">Share</button>
-                            <button type="button" onclick="forumReport()">Report</button>
+                            @auth('web')
+                                <button type="button" data-reply-open>↩ Reply</button>
+                                @if($authUserId !== (int)$request->user_id)
+                                    <button type="button" data-report-url="{{ route('report.forum-post', $request->id) }}" data-report-what="post">⚑ Report</button>
+                                @endif
+                            @else
+                                <a href="{{ route('login') }}">↩ Reply</a>
+                                <a href="{{ route('login') }}">⚑ Report</a>
+                            @endauth
                             @if($authUserId && $authUserId === (int)$request->user_id)
                                 <a href="{{ route('car-part-requests.edit', $request->id) }}" class="forum-action-btn forum-action-edit">✏ Edit</a>
                                 <form method="POST" action="{{ route('car-part-requests.delete', $request->id) }}" style="display:inline;" onsubmit="return confirm('Delete this post and all its replies?')">
@@ -97,75 +105,89 @@
                             $replyUpvotes   = $reply->votes->where('type','up')->count();
                             $replyDownvotes = $reply->votes->where('type','down')->count();
                             $myReplyVote    = $myReplyVotes[$reply->id] ?? null;
+                            $replyAuthor    = $reply->user?->name ?? 'Community member';
                         @endphp
-                        <article class="forum-answer-card" id="reply-{{ $reply->id }}">
-                            @if ($loop->first)<div class="forum-best-badge">✓ Best answer</div>@endif
-                            <div class="forum-author">
-                                <span>@if($reply->user?->image)<img src="{{ getImageOrPlaceholder($reply->user->image,'40x40') }}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;">@else{{ strtoupper(substr($reply->user?->name ?? 'U', 0, 1)) }}@endif</span>
-                                <strong>{{ $reply->user?->name ?? 'Community member' }}</strong>
-                                <em>{{ $reply->created_at?->diffForHumans() }}</em>
-                            </div>
+                        <article class="fr-reply {{ $loop->first ? 'fr-reply--best' : '' }}" id="reply-{{ $reply->id }}">
+                            <header class="fr-reply__head">
+                                <span class="fr-reply__avatar">@if($reply->user?->image)<img src="{{ getImageOrPlaceholder($reply->user->image,'40x40') }}" alt="">@else{{ strtoupper(substr($replyAuthor, 0, 1)) }}@endif</span>
+                                <strong class="fr-reply__name">{{ $replyAuthor }}</strong>
+                                <span class="fr-reply__time">{{ $reply->created_at?->diffForHumans() }}</span>
+                                @if ($loop->first)<span class="fr-reply__best">✓ Best answer</span>@endif
+                            </header>
                             @if($authUserId && $authUserId === (int)$reply->user_id)
-                                <div id="reply-edit-form-{{ $reply->id }}" style="display:none;margin-bottom:12px;">
+                                <div id="reply-edit-form-{{ $reply->id }}" class="fr-reply__edit" style="display:none;">
                                     <form method="POST" action="{{ route('car-part-requests.reply.update', $reply->id) }}">
                                         @csrf
                                         @method('PUT')
-                                        <textarea name="message" class="forum-rich-editor" rows="4" style="margin-bottom:8px;">{{ $reply->message }}</textarea>
-                                        <input type="number" step="0.01" name="offer_price" class="forum-offer-input" style="margin-bottom:8px;" value="{{ $reply->offer_price }}" placeholder="Offer Price (Optional)">
-                                        <div style="display:flex;gap:8px;margin-top:8px;">
-                                            <button type="submit" class="forum-ask" style="min-height:36px;font-size:13px;">Save</button>
-                                            <button type="button" class="forum-action-btn" onclick="toggleReplyEdit({{ $reply->id }})">Cancel</button>
+                                        <textarea name="message" class="fr-input" rows="3">{{ $reply->message }}</textarea>
+                                        <input type="number" step="0.01" name="offer_price" class="fr-input fr-input--price" value="{{ $reply->offer_price }}" placeholder="Offer price (optional)">
+                                        <div class="fr-composer__buttons">
+                                            <button type="button" class="fr-btn fr-btn--ghost" onclick="toggleReplyEdit({{ $reply->id }})">Cancel</button>
+                                            <button type="submit" class="fr-btn fr-btn--primary">Save</button>
                                         </div>
                                     </form>
                                 </div>
                             @endif
-                            <div id="reply-body-{{ $reply->id }}">
+                            <div id="reply-body-{{ $reply->id }}" class="fr-reply__body">
                                 <p>{{ $reply->message }}</p>
                                 @if (!is_null($reply->offer_price))<div class="forum-price">{{ __('translate.Offer Price') }}: {{ currency($reply->offer_price) }}</div>@endif
                             </div>
-                            <div class="forum-detail-actions" style="margin-top:12px;">
+                            <div class="fr-actions">
                                 @auth('web')
-                                    <form method="POST" action="{{ route('car-part-requests.reply.vote', $reply->id) }}" style="display:inline;">
+                                    <form method="POST" action="{{ route('car-part-requests.reply.vote', $reply->id) }}">
                                         @csrf
                                         <input type="hidden" name="type" value="up">
-                                        <button type="submit" class="forum-vote-btn {{ $myReplyVote === 'up' ? 'forum-vote-active' : '' }}">▲ {{ $replyUpvotes }}</button>
+                                        <button type="submit" class="fr-act fr-act--vote {{ $myReplyVote === 'up' ? 'is-on' : '' }}" aria-label="Upvote">▲ {{ $replyUpvotes }}</button>
                                     </form>
-                                    <form method="POST" action="{{ route('car-part-requests.reply.vote', $reply->id) }}" style="display:inline;">
+                                    <form method="POST" action="{{ route('car-part-requests.reply.vote', $reply->id) }}">
                                         @csrf
                                         <input type="hidden" name="type" value="down">
-                                        <button type="submit" class="forum-vote-btn {{ $myReplyVote === 'down' ? 'forum-vote-active' : '' }}">▼ {{ $replyDownvotes }}</button>
+                                        <button type="submit" class="fr-act fr-act--vote {{ $myReplyVote === 'down' ? 'is-on' : '' }}" aria-label="Downvote">▼ {{ $replyDownvotes }}</button>
                                     </form>
+                                    <button type="button" class="fr-act" data-reply-open data-reply-to="{{ $replyAuthor }}">↩ Reply</button>
+                                    @if($authUserId !== (int)$reply->user_id)
+                                        <button type="button" class="fr-act" data-report-url="{{ route('report.forum-reply', $reply->id) }}" data-report-what="reply">⚑ Report</button>
+                                    @endif
                                 @else
-                                    <a href="{{ route('login') }}" class="forum-vote-btn">▲ {{ $replyUpvotes }}</a>
-                                    <a href="{{ route('login') }}" class="forum-vote-btn">▼ {{ $replyDownvotes }}</a>
+                                    <a href="{{ route('login') }}" class="fr-act fr-act--vote" aria-label="Upvote">▲ {{ $replyUpvotes }}</a>
+                                    <a href="{{ route('login') }}" class="fr-act fr-act--vote" aria-label="Downvote">▼ {{ $replyDownvotes }}</a>
+                                    <a href="{{ route('login') }}" class="fr-act">↩ Reply</a>
+                                    <a href="{{ route('login') }}" class="fr-act">⚑ Report</a>
                                 @endauth
                                 @if($authUserId && $authUserId === (int)$reply->user_id)
-                                    <button type="button" class="forum-action-btn forum-action-edit" onclick="toggleReplyEdit({{ $reply->id }})">✏ Edit</button>
-                                    <form method="POST" action="{{ route('car-part-requests.reply.delete', $reply->id) }}" style="display:inline;" onsubmit="return confirm('Delete this reply?')">
+                                    <button type="button" class="fr-act" onclick="toggleReplyEdit({{ $reply->id }})">✏ Edit</button>
+                                    <form method="POST" action="{{ route('car-part-requests.reply.delete', $reply->id) }}" onsubmit="return confirm('Delete this reply?')">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="forum-action-btn forum-action-delete">🗑 Delete</button>
+                                        <button type="submit" class="fr-act fr-act--danger">🗑 Delete</button>
                                     </form>
                                 @endif
                             </div>
                         </article>
                     @empty
-                        <article class="forum-answer-card"><p class="mb-0">{{ __('translate.No replies yet') }}</p></article>
+                        <article class="fr-reply fr-reply--empty"><p>{{ __('translate.No replies yet') }}</p></article>
                     @endforelse
 
-                    <article class="forum-answer-card">
-                        @auth('web')
-                            <h2>{{ __('translate.Reply') }}</h2>
+                    @auth('web')
+                        <button type="button" class="fr-answer-btn" data-reply-open id="fr-answer-btn">+ Write an answer</button>
+                        <div class="fr-composer" id="fr-composer" @if(!$errors->has('message') && !$errors->has('offer_price') && !old('message')) hidden @endif>
                             <form method="POST" action="{{ route('car-part-requests.reply', $request->id) }}">
                                 @csrf
-                                <textarea name="message" class="forum-rich-editor" rows="7" placeholder="Write a helpful answer...">{{ old('message') }}</textarea>
-                                <input type="number" step="0.01" name="offer_price" class="forum-offer-input" value="{{ old('offer_price') }}" placeholder="{{ __('translate.Offer Price') }} ({{ __('translate.Optional') }})">
-                                <button type="submit" class="forum-ask" style="margin-top:12px;">{{ __('translate.Submit Reply') }}</button>
+                                <textarea name="message" class="fr-input" rows="3" placeholder="Write a helpful answer..." required>{{ old('message') }}</textarea>
+                                @error('message')<div class="fr-error">{{ $message }}</div>@enderror
+                                <div class="fr-composer__row">
+                                    <input type="number" step="0.01" min="0" name="offer_price" class="fr-input fr-input--price" value="{{ old('offer_price') }}" placeholder="{{ __('translate.Offer Price') }} ({{ __('translate.Optional') }})">
+                                    <div class="fr-composer__buttons">
+                                        <button type="button" class="fr-btn fr-btn--ghost" data-reply-close>Cancel</button>
+                                        <button type="submit" class="fr-btn fr-btn--primary">{{ __('translate.Submit Reply') }}</button>
+                                    </div>
+                                </div>
+                                @error('offer_price')<div class="fr-error">{{ $message }}</div>@enderror
                             </form>
-                        @else
-                            <h2>Want to reply?</h2><p>Sign up or log in to respond directly to community members.</p><a href="{{ route('register') }}" class="forum-ask">Sign up to reply</a>
-                        @endauth
-                    </article>
+                        </div>
+                    @else
+                        <a href="{{ route('login') }}" class="fr-answer-btn">Log in to write an answer</a>
+                    @endauth
                 </section>
                 <aside class="forum-right"><div class="forum-widget"><h3>Related Questions</h3>@forelse ($relatedQuestions as $related)<a href="{{ route('car-part-requests.show', $related->id) }}">{{ $related->title }}</a>@empty<p>No related questions yet.</p>@endforelse</div></aside>
             </div>
@@ -173,7 +195,27 @@
         </div>
     </section>
 </main>
-<div id="forum-toast" style="display:none;position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 22px;border-radius:8px;font-size:14px;z-index:9999;pointer-events:none;"></div>
+@auth('web')
+<div class="fr-modal" id="fr-report-modal" hidden>
+    <div class="fr-modal__backdrop" data-report-close></div>
+    <form class="fr-modal__card" id="fr-report-form" role="dialog" aria-modal="true" aria-labelledby="fr-report-title">
+        <button type="button" class="fr-modal__x" data-report-close aria-label="Close">×</button>
+        <h3 id="fr-report-title">Report this <span data-report-what-label>post</span></h3>
+        <p class="fr-modal__sub">Our team will review it. Nothing is removed until an admin checks it.</p>
+        <div class="fr-reasons">
+            @foreach (['Spam or advertising', 'Scam or fraud', 'Offensive or abusive', 'Wrong or misleading information', 'Other'] as $reportReason)
+                <label class="fr-reason"><input type="radio" name="reason" value="{{ $reportReason }}" {{ $loop->first ? 'checked' : '' }}><span>{{ $reportReason }}</span></label>
+            @endforeach
+        </div>
+        <textarea name="details" class="fr-input" rows="3" maxlength="5000" placeholder="Anything else the admin should know? (optional)"></textarea>
+        <div class="fr-composer__buttons">
+            <button type="button" class="fr-btn fr-btn--ghost" data-report-close>Cancel</button>
+            <button type="submit" class="fr-btn fr-btn--primary">Send report</button>
+        </div>
+    </form>
+</div>
+@endauth
+<div id="forum-toast"style="display:none;position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 22px;border-radius:8px;font-size:14px;z-index:9999;pointer-events:none;"></div>
 @endsection
 
 @push('style_section')
@@ -229,6 +271,65 @@
     .forum-offer-input{margin-top:10px}
     .forum-rich-editor{margin-bottom:0;resize:vertical}
     .forum-mobile-tabs{display:none}
+    /* Compact reply cards */
+    .fr-reply{background:#fff;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;margin-bottom:10px;box-shadow:0 1px 2px rgba(0,0,0,.04);scroll-margin-top:150px}
+    .fr-reply--best{border-color:#a7f3d0;box-shadow:0 0 0 1px #d1fae5}
+    .fr-reply--empty p{margin:0;color:#6B7280}
+    .fr-reply__head{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;font-size:13px;margin-bottom:6px}
+    .fr-reply__avatar{width:28px;height:28px;border-radius:50%;overflow:hidden;background:#fde8e8;color:#b60304;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;flex:0 0 auto}
+    .fr-reply__avatar img{width:100%;height:100%;object-fit:cover}
+    .fr-reply__name{color:#111827;font-weight:700}
+    .fr-reply__time{color:#9CA3AF}
+    .fr-reply__best{display:inline-flex;align-items:center;background:#d1fae5;color:#065f46;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px}
+    .fr-reply__body p{margin:0;color:#374151;font-size:14px;line-height:1.55;white-space:pre-line;word-break:break-word}
+    .fr-reply__body .forum-price{display:inline-flex;margin:8px 0 0;padding:5px 10px;font-size:13px;border-radius:8px}
+    .fr-reply__edit{margin-bottom:6px}
+    .fr-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:8px}
+    .fr-actions form{display:inline-flex;margin:0}
+    .fr-act{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border:1px solid transparent;border-radius:999px;background:transparent;color:#6B7280;font-size:12px;font-weight:600;cursor:pointer;text-decoration:none;line-height:1}
+    .fr-act:hover{background:#F3F4F6;color:#111827}
+    .fr-act--vote{border-color:#E5E7EB;background:#fff;color:#374151}
+    .fr-act--vote:hover{border-color:#b60304;color:#b60304;background:#fff}
+    .fr-act--vote.is-on{background:#b60304;border-color:#b60304;color:#fff}
+    .fr-act--danger{color:#dc2626}
+    .fr-act--danger:hover{background:#fef2f2;color:#dc2626}
+    .fr-answer-btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin:4px 0 10px;border:1px dashed #d1d5db;border-radius:12px;background:#fff;color:#b60304;font-weight:700;font-size:14px;cursor:pointer;text-decoration:none}
+    .fr-answer-btn:hover{border-color:#b60304;background:#fff7f7;color:#b60304}
+    .fr-composer{background:#fff;border:1px solid #E5E7EB;border-radius:12px;padding:12px;margin:0 0 10px;box-shadow:0 4px 14px rgba(17,24,39,.06)}
+    .fr-reply .fr-composer,.forum-question-card + .fr-composer{margin-top:10px}
+    .fr-composer[hidden],.fr-modal[hidden],.fr-answer-btn[hidden]{display:none!important}
+    .fr-input{width:100%;border:1px solid #E5E7EB;border-radius:10px;padding:10px 12px;background:#F9FAFB;font-family:inherit;font-size:14px;box-sizing:border-box;resize:vertical}
+    .fr-input:focus{outline:none;border-color:#b60304;background:#fff;box-shadow:0 0 0 3px rgba(182,3,4,.08)}
+    .fr-input--price{height:38px;padding:0 12px;resize:none}
+    .fr-composer__row{display:flex;align-items:center;gap:8px;margin-top:8px}
+    .fr-composer__row .fr-input--price{flex:1 1 180px;max-width:240px}
+    .fr-composer__buttons{display:flex;justify-content:flex-end;gap:6px;margin-left:auto}
+    .fr-reply__edit .fr-input--price{margin-top:8px}
+    .fr-reply__edit .fr-composer__buttons{margin-top:8px}
+    .fr-btn{height:36px;padding:0 16px;border-radius:999px;border:1px solid transparent;font-size:13px;font-weight:700;cursor:pointer}
+    .fr-btn--primary{background:#b60304;color:#fff}
+    .fr-btn--primary:hover{background:#930203}
+    .fr-btn--primary:disabled{opacity:.6;cursor:default}
+    .fr-btn--ghost{background:#fff;border-color:#E5E7EB;color:#374151}
+    .fr-error{color:#dc2626;font-size:12px;margin-top:4px}
+    /* Report dialog */
+    .fr-modal{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#111827}
+    .fr-modal__backdrop{position:absolute;inset:0;background:rgba(17,24,39,.45)}
+    .fr-modal__card{position:relative;width:100%;max-width:420px;background:#fff;border-radius:16px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+    .fr-modal__card h3{font-size:18px;font-weight:800;margin:0 0 4px;color:#111827}
+    .fr-modal__sub{font-size:13px;color:#6B7280;margin:0 0 14px}
+    .fr-modal__x{position:absolute;top:10px;right:12px;width:32px;height:32px;border:0;border-radius:50%;background:#F3F4F6;font-size:20px;line-height:1;cursor:pointer;color:#374151}
+    .fr-reasons{display:grid;gap:6px;margin-bottom:10px}
+    .fr-reason{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid #E5E7EB;border-radius:10px;font-size:14px;cursor:pointer;margin:0}
+    .fr-reason:has(input:checked){border-color:#b60304;background:#fff7f7}
+    .fr-reason input{accent-color:#b60304;margin:0}
+    .fr-modal .fr-composer__buttons{margin-top:12px}
+    @media(max-width:575px){
+        .fr-composer__row{flex-wrap:wrap}
+        .fr-composer__row .fr-input--price{max-width:none;flex-basis:100%}
+        .fr-composer__buttons{width:100%}
+        .fr-composer__buttons .fr-btn{flex:1}
+    }
     .forum-answer-header{scroll-margin-top:150px}
     /* Mobile/tablet header: logo + Ask on the first line, search full width below
        (it was being squeezed to a few pixels between them). */
@@ -282,9 +383,115 @@ function forumToast(msg) {
     clearTimeout(t._timer);
     t._timer = setTimeout(function(){ t.style.display = 'none'; }, 2800);
 }
-function forumReport() {
-    forumToast('Thank you — this post has been flagged for review.');
-}
+// Reply box: hidden until "Reply" / "Write an answer" is clicked; it opens
+// right under the card that was clicked (replies are flat, so it always posts
+// an answer to this question; replying to a reply starts with "@Name ").
+(function () {
+    var composer = document.getElementById('fr-composer');
+    var answerBtn = document.getElementById('fr-answer-btn');
+    if (!composer) return;
+    var home = composer.parentNode;
+    var homeNext = composer.nextSibling;
+    var textarea = composer.querySelector('textarea[name="message"]');
+
+    function open(trigger) {
+        var card = trigger.closest('.fr-reply, .forum-question-card');
+        if (card && card.classList.contains('fr-reply')) {
+            card.appendChild(composer);
+        } else if (card) {
+            card.parentNode.insertBefore(composer, card.nextSibling);
+        } else {
+            home.insertBefore(composer, homeNext);
+        }
+        composer.hidden = false;
+        if (answerBtn) answerBtn.hidden = true;
+        var to = trigger.getAttribute('data-reply-to');
+        if (to && textarea && textarea.value.trim() === '') {
+            textarea.value = '@' + to + ' ';
+        }
+        composer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(function () {
+            if (!textarea) return;
+            textarea.focus({ preventScroll: true });
+            textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+        }, 250);
+    }
+
+    function close() {
+        composer.hidden = true;
+        home.insertBefore(composer, homeNext);
+        if (answerBtn) answerBtn.hidden = false;
+    }
+
+    document.querySelectorAll('[data-reply-open]').forEach(function (btn) {
+        btn.addEventListener('click', function () { open(btn); });
+    });
+    composer.querySelectorAll('[data-reply-close]').forEach(function (btn) {
+        btn.addEventListener('click', close);
+    });
+    if (!composer.hidden && answerBtn) answerBtn.hidden = true;
+})();
+
+// Report: send to the admin panel for review (nothing is hidden automatically).
+(function () {
+    var modal = document.getElementById('fr-report-modal');
+    var form = document.getElementById('fr-report-form');
+    if (!modal || !form) return;
+    var whatLabel = modal.querySelector('[data-report-what-label]');
+    var submit = form.querySelector('button[type="submit"]');
+    var csrf = @json(csrf_token());
+    var currentUrl = null;
+
+    function close() { modal.hidden = true; currentUrl = null; }
+
+    document.querySelectorAll('[data-report-url]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            currentUrl = btn.getAttribute('data-report-url');
+            if (whatLabel) whatLabel.textContent = btn.getAttribute('data-report-what') || 'post';
+            form.reset();
+            submit.disabled = false;
+            modal.hidden = false;
+        });
+    });
+    modal.querySelectorAll('[data-report-close]').forEach(function (el) {
+        el.addEventListener('click', close);
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !modal.hidden) close();
+    });
+
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!currentUrl) return;
+        submit.disabled = true;
+        var data = new FormData(form);
+        data.append('_token', csrf);
+        fetch(currentUrl, {
+            method: 'POST',
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin',
+            body: data
+        }).then(function (res) {
+            if (res.status === 401 || res.status === 419) {
+                window.location.href = @json(route('login'));
+                return null;
+            }
+            return res.json().then(function (json) { return { ok: res.ok, json: json }; });
+        }).then(function (result) {
+            if (!result) return;
+            if (result.ok) {
+                close();
+                forumToast(result.json.message || 'Thanks. Your report has been sent for review.');
+            } else {
+                submit.disabled = false;
+                forumToast((result.json && result.json.message) || 'Could not send the report. Please try again.');
+            }
+        }).catch(function () {
+            submit.disabled = false;
+            forumToast('Could not send the report. Please try again.');
+        });
+    });
+})();
 // Bottom bar "Search": go to the top and put the cursor in the search box.
 document.querySelectorAll('[data-forum-search-jump]').forEach(function (link) {
     link.addEventListener('click', function (e) {
