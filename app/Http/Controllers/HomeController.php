@@ -1097,7 +1097,6 @@ class HomeController extends Controller
             'features' => $features,
             'cars' => $cars,
             'listing_ads' => $listing_ads,
-            'adInactive' => $adInactive,
         ]);
     }
 
@@ -1249,6 +1248,7 @@ class HomeController extends Controller
             'reviews' => $reviews,
             'total_dealer_rating' => $total_dealer_rating,
             'listing_ads' => $listing_ads,
+            'adInactive' => $adInactive,
         ]);
 
     }
