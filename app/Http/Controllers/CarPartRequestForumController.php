@@ -35,7 +35,7 @@ class CarPartRequestForumController extends Controller
                     $q->where('user_id', $authUserId);
                 });
             })
-            ->withCount('replies')
+            ->withCount(['visibleReplies as replies_count'])
             ->withCount(['votes as upvotes_count' => function ($query) {
                 $query->where('type', 'up');
             }])
@@ -189,7 +189,22 @@ class CarPartRequestForumController extends Controller
 
     public function show($id)
     {
-        $requestModel = CarPartRequest::with(['user', 'replies.user', 'replies.votes', 'votes'])
+        $viewerId = Auth::guard('web')->id();
+        $requestModel = CarPartRequest::with([
+                'user',
+                // Replies moved to the admin trash are hidden, except from their author.
+                'replies' => function ($query) use ($viewerId) {
+                    $query->where(function ($q) use ($viewerId) {
+                        $q->whereNull('hidden_at');
+                        if ($viewerId) {
+                            $q->orWhere('user_id', $viewerId);
+                        }
+                    });
+                },
+                'replies.user',
+                'replies.votes',
+                'votes',
+            ])
             ->findOrFail($id);
 
         // Posts removed by an admin after a report are only visible to their author.

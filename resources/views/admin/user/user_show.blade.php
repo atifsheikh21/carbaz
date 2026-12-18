@@ -173,7 +173,30 @@
                                                 </svg>
 
                                             </span>
-                                            {{ html_decode($user->address) }}
+                                            @php
+                                                // Members don't fill a plain "address"; their profile has a city and,
+                                                // for dealers / part traders, a company address. Show whatever is set.
+                                                $__addrCity = null;
+                                                try {
+                                                    $__addrCity = $user->city_id ? \Modules\City\Entities\City::with('translate')->find($user->city_id) : null;
+                                                } catch (\Throwable $e) {
+                                                    $__addrCity = null;
+                                                }
+                                                $__addrCityName = $__addrCity?->translate?->name ?? $__addrCity?->name ?? null;
+                                                $__addrLines = array_values(array_filter([
+                                                    $user->address ? html_decode($user->address) : null,
+                                                    $user->vehicle_company_address ? 'Vehicle dealer: ' . html_decode($user->vehicle_company_address) : null,
+                                                    $user->part_company_address ? 'Part trader: ' . html_decode($user->part_company_address) : null,
+                                                    $__addrCityName ? 'City: ' . html_decode($__addrCityName) : null,
+                                                ]));
+                                            @endphp
+                                            <span style="display:inline-block;">
+                                                @forelse ($__addrLines as $__addrLine)
+                                                    <span style="display:block;">{{ $__addrLine }}</span>
+                                                @empty
+                                                    <span style="color:#9ca3af;">No address added</span>
+                                                @endforelse
+                                            </span>
                                         </a>
                                     </li>
 

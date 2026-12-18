@@ -334,6 +334,26 @@
             color: #28a745;
         }
 
+        /* Signed-in desktop menu: | PART HELP | DEALERS | MY ADS | NAME v  [Place Ad] */
+        .ls-usernav{display:flex;align-items:center;gap:14px;font-family:inherit}
+        .ls-usernav__sep{display:inline-block;width:2px;height:22px;background:#b60304}
+        .ls-usernav__link{color:#6b7280!important;font-size:16px!important;font-weight:400;letter-spacing:.02em;text-decoration:none;white-space:nowrap}
+        .ls-usernav__link:hover{color:#111827!important}
+        .ls-usernav__caret{display:inline-block;font-size:14px;line-height:1;transform:translateY(-3px)}
+        .ls-usernav__user{position:relative}
+        .ls-usernav__menu{position:absolute;top:100%;right:0;min-width:230px;margin:0;padding:8px 0;list-style:none;background:#fff;border:1px solid #e5e7eb;border-radius:10px;box-shadow:0 12px 30px rgba(17,24,39,.12);opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .15s ease,transform .15s ease,visibility .15s;z-index:10000}
+        .ls-usernav__user::after{content:"";position:absolute;left:0;right:0;top:100%;height:12px}
+        .ls-usernav__user:hover .ls-usernav__menu,.ls-usernav__user:focus-within .ls-usernav__menu{opacity:1;visibility:visible;transform:translateY(10px)}
+        .ls-usernav__menu a{display:block;padding:8px 18px;color:#374151!important;font-size:14px!important;text-decoration:none;white-space:nowrap}
+        .ls-usernav__menu a:hover{background:#fff1f1;color:#b60304!important}
+        .ls-usernav__place{margin-left:22px;display:inline-flex;align-items:center;height:42px;padding:0 22px;border-radius:999px;background:#9b0d0d;color:#fff!important;font-size:16px!important;font-weight:600;text-decoration:none;white-space:nowrap}
+        .ls-usernav__place:hover{background:#7f0a0a}
+        @media (max-width: 1199.98px){
+            .ls-usernav{gap:10px}
+            .ls-usernav__link,.ls-usernav__place{font-size:13px!important}
+            .ls-usernav__place{height:36px;padding:0 16px;margin-left:12px}
+        }
+
         .car-search-offer {
             margin-top: 80px;
             text-align: center;
@@ -916,7 +936,7 @@
                             <a class="btn btn-light text-start" href="{{ route('user.messages.index') }}">messages</a>
                         @endauth
 
-                        <a class="btn btn-light text-start" href="{{ route('car-part-requests.index') }}">part help</a>
+                        <a class="btn btn-light text-start" href="{{ route('car-part-requests.index') }}">part help network member</a>
                         <a class="btn btn-light text-start" href="{{ route('dealers') }}">dealer</a>
                         <a class="btn btn-light text-start" href="{{ route('contact-us') }}">contact</a>
 
@@ -1123,11 +1143,32 @@
     <div class="ls-desktop">
         <div class="auth-links">
             @auth('web')
-                <a href="{{ route('user.edit-profile') }}" class="sign-in">{{ auth('web')->user()->name }}</a>
-                <span class="separatorss"></span>
-                <a href="{{ route('user.dashboard') }}" class="sign-in">MY ADS</a>
-                <span class="separatorss"></span>
-                <a href="{{ route('user.select-car-purpose') }}" class="place-ad">PLACE AD</a>
+                {{-- Same menu as the rest of the site once signed in --}}
+                <nav class="ls-usernav" aria-label="Account menu">
+                    <span class="ls-usernav__sep"></span>
+                    <a href="{{ route('car-part-requests.index') }}" class="ls-usernav__link">PART HELP</a>
+                    <span class="ls-usernav__sep"></span>
+                    <a href="{{ route('dealers') }}" class="ls-usernav__link">DEALERS</a>
+                    <span class="ls-usernav__sep"></span>
+                    <a href="{{ route('user.dashboard') }}" class="ls-usernav__link">MY ADS</a>
+                    <span class="ls-usernav__sep"></span>
+                    <div class="ls-usernav__user">
+                        <a href="{{ route('user.edit-profile') }}" class="ls-usernav__link ls-usernav__name" aria-haspopup="true">{{ strtoupper(auth('web')->user()->name) }} <span class="ls-usernav__caret" aria-hidden="true">&#8964;</span></a>
+                        <ul class="ls-usernav__menu">
+                            <li><a href="{{ route('user.dashboard') }}">Dashboard</a></li>
+                            <li><a href="{{ route('user.edit-profile') }}">Edit Profile</a></li>
+                            <li><a href="{{ route('user.messages.index') }}">Messages</a></li>
+                            <li><a href="{{ route('user.select-car-purpose') }}">Place Ad</a></li>
+                            <li><a href="{{ route('user.car.index') }}">Manage Vehicle Ad</a></li>
+                            <li><a href="{{ route('user.car-part.index') }}">Manage Vehicle Part Ad</a></li>
+                            <li><a href="{{ route('user.orders') }}">Purchase History</a></li>
+                            <li><a href="{{ route('user.wishlists') }}">Favourite</a></li>
+                            <li><a href="{{ route('user.change-password') }}">Change Password</a></li>
+                            <li><a href="{{ route('user.logout') }}">Logout</a></li>
+                        </ul>
+                    </div>
+                    <a href="{{ route('user.select-car-purpose') }}" class="ls-usernav__place">Place Ad</a>
+                </nav>
             @else
                 <a href="{{ route('register') }}" class="sign-in">SIGN UP</a>
                 <span class="separatorss"></span>

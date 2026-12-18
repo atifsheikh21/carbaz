@@ -18,7 +18,7 @@
     <section class="forum-shell">
         <div class="container">
             <div class="forum-topbar" id="top">
-                <a href="{{ route('car-part-requests.index') }}" class="forum-logo">Part Help Community</a>
+                <a href="{{ route('car-part-requests.index') }}" class="forum-logo">Part Help Network Member</a>
                 <form action="{{ route('car-part-requests.index') }}" method="GET" class="forum-search">
                     <input type="text" name="q" value="{{ $search }}" placeholder="Search questions, parts, models...">
                     <input type="hidden" name="sort" value="{{ $sort }}">
@@ -31,7 +31,7 @@
                 <section class="forum-feed-column">
                     <div class="forum-hero">
                         <h1>Get help finding the part you need by sending a part request to other members.</h1>
-                        <a href="{{ route('car-part-requests.guidelines') }}" class="forum-guidelines-link">Part Help Community guidelines &rarr;</a>
+                        <a href="{{ route('car-part-requests.guidelines') }}" class="forum-guidelines-link">Part Help Network Member guidelines &rarr;</a>
                     </div>
                     <div class="forum-sortbar">@foreach ($sorts as $key => $label)<a href="{{ route('car-part-requests.index', array_filter(['q' => $search ?: null, 'sort' => $key])) }}" class="{{ !$savedOnly && $sort === $key ? 'active' : '' }}">{{ $label }}</a>@endforeach
                         @if($authUserId)
@@ -69,7 +69,7 @@
                                     </form>
                                 </div>
                             @endif
-                            <div class="forum-card-meta"><div class="forum-author"><span>@if($item->user?->image)<img src="{{ getImageOrPlaceholder($item->user->image,'40x40') }}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;">@else{{ strtoupper(substr($item->user?->name ?? 'U', 0, 1)) }}@endif</span><strong>{{ $item->user?->name ?? 'Community member' }}</strong><em>{{ $item->created_at?->diffForHumans() }}</em></div><div class="forum-actions"><span>&#9650; {{ (int) ($item->upvotes_count ?? 0) }}</span><a href="{{ route('car-part-requests.show', $item->id) }}#answers" class="forum-replies-link">{{ $item->replies_count }} {{ \Illuminate\Support\Str::plural('reply', $item->replies_count) }}</a>@if($authUserId)@php $isSaved = in_array((int) $item->id, $savedIds, true); @endphp<button type="button" class="forum-save-btn {{ $isSaved ? 'is-saved' : '' }}" aria-label="{{ $isSaved ? 'Saved' : 'Save post' }}" title="{{ $isSaved ? 'Saved' : 'Save post' }}" aria-pressed="{{ $isSaved ? 'true' : 'false' }}" data-forum-save="{{ $item->id }}" data-save-url="{{ route('car-part-requests.save', $item->id) }}">{!! $isSaved ? '&#9829;' : '&#9825;' !!}</button>@else<a href="{{ route('login') }}" class="forum-save-btn forum-save-login" aria-label="Sign in to save posts" title="Sign in to save posts">&#9825;</a>@endif</div></div>
+                            <div class="forum-card-meta">@php $authorUrl = $item->user?->username ? route('dealer', $item->user->username) : null; @endphp<div class="forum-author">@if($authorUrl)<a href="{{ $authorUrl }}" class="forum-author-link" title="View profile">@endif<span>@if($item->user?->image)<img src="{{ getImageOrPlaceholder($item->user->image,'40x40') }}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;">@else{{ strtoupper(substr($item->user?->name ?? 'U', 0, 1)) }}@endif</span><strong>{{ $item->user?->name ?? 'Community member' }}</strong>@if($authorUrl)</a>@endif<em>{{ $item->created_at?->diffForHumans() }}</em></div><div class="forum-actions"><span>&#9650; {{ (int) ($item->upvotes_count ?? 0) }}</span><a href="{{ route('car-part-requests.show', $item->id) }}#answers" class="forum-replies-link">{{ $item->replies_count }} {{ \Illuminate\Support\Str::plural('reply', $item->replies_count) }}</a>@if($authUserId)@php $isSaved = in_array((int) $item->id, $savedIds, true); @endphp<button type="button" class="forum-save-btn {{ $isSaved ? 'is-saved' : '' }}" aria-label="{{ $isSaved ? 'Saved' : 'Save post' }}" title="{{ $isSaved ? 'Saved' : 'Save post' }}" aria-pressed="{{ $isSaved ? 'true' : 'false' }}" data-forum-save="{{ $item->id }}" data-save-url="{{ route('car-part-requests.save', $item->id) }}">{!! $isSaved ? '&#9829;' : '&#9825;' !!}</button>@else<a href="{{ route('login') }}" class="forum-save-btn forum-save-login" aria-label="Sign in to save posts" title="Sign in to save posts">&#9825;</a>@endif @if($authUserId)<button type="button" class="forum-report-btn" data-report-url="{{ route('report.forum-post', $item->id) }}" data-report-what="post" aria-label="Report post" title="Report">&#9873; Report</button>@else<a href="{{ route('login') }}" class="forum-report-btn" aria-label="Sign in to report" title="Report">&#9873; Report</a>@endif</div></div>
                         </article>
                     @empty
                         @if($savedOnly)
@@ -89,6 +89,7 @@
         </div>
     </section>
 </main>
+@include('partials.report_dialog')
 @endsection
 
 @push('style_section')
@@ -100,6 +101,12 @@
     .forum-owner-actions button{border-color:#fca5a5;color:#dc2626}
     .forum-owner-actions button:hover{background:#fef2f2}
     .forum-owner-actions a:hover{border-color:#4B5563;color:#111827}
+    .forum-author-link{display:inline-flex;align-items:center;gap:10px;color:inherit;text-decoration:none}
+    a.forum-author-link:hover strong{color:#b60304;text-decoration:underline}
+    .forum-report-btn{min-height:36px;display:inline-flex;align-items:center;gap:4px;border:1px solid #E5E7EB;border-radius:999px;background:#fff;padding:0 12px;color:#6B7280;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+    .forum-report-btn:hover{border-color:#b60304;color:#b60304}
+    .forum-actions .forum-report-btn{width:auto;padding:0 12px}
+    .forum-actions{flex-wrap:wrap}
     .forum-card-category{display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#3730a3;font-size:12px;font-weight:800;margin:0 0 8px;text-transform:capitalize}
     /* Title left, make/model + category tags right, on one line */
     .forum-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}

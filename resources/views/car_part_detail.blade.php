@@ -601,6 +601,7 @@
 
 @section('body-content')
 <main>
+    @include('partials.ad_inactive_notice')
     @php
         $partTranslation = $car_part?->translations?->firstWhere('lang_code', front_lang())
             ?? $car_part?->translations?->firstWhere('lang_code', 'en');
@@ -832,7 +833,7 @@
 
                     <div class="lp-detail__report-wrap d-block d-md-none">
                         @auth('web')
-                            <a class="lp-detail__report-link" href="#" data-bs-toggle="modal" data-bs-target="#reportCarPartAdModal">
+                            <a class="lp-detail__report-link" href="#" data-report-url="{{ route('report.car-part', $car_part->id) }}" data-report-what="ad">
                                 <span aria-hidden="true">⚑</span>
                                 <span>Report Ad</span>
                             </a>
@@ -1102,7 +1103,7 @@
 
                 <div class="lp-detail__report-wrap d-none d-md-block" style="margin-top: 30px;">
                     @auth('web')
-                        <a class="lp-detail__report-link" href="#" data-bs-toggle="modal" data-bs-target="#reportCarPartAdModal">
+                        <a class="lp-detail__report-link" href="#" data-report-url="{{ route('report.car-part', $car_part->id) }}" data-report-what="ad">
                             <span aria-hidden="true">⚑</span>
                             <span>Report Ad</span>
                         </a>
@@ -1116,7 +1117,7 @@
 
                 <div class="lp-detail__report-wrap d-block d-md-none" style="margin-top: 20px;">
                     @auth('web')
-                        <a class="lp-detail__report-link" href="#" data-bs-toggle="modal" data-bs-target="#reportCarPartAdModal">
+                        <a class="lp-detail__report-link" href="#" data-report-url="{{ route('report.car-part', $car_part->id) }}" data-report-what="ad">
                             <span aria-hidden="true">⚑</span>
                             <span>Report Ad</span>
                         </a>
@@ -1165,6 +1166,7 @@
         </div>
     </div>
 </main>
+@include('partials.report_dialog')
 @endsection
 
 <div class="modal fade" id="callSellerModalPart" tabindex="-1" aria-labelledby="callSellerModalPartLabel" aria-hidden="true">

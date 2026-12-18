@@ -456,7 +456,7 @@
                         <li><a href="{{ route('home') }}">Car & Part Search</a></li>
                     </ul>
                 </li>
-                <li><a href="{{ route('car-part-requests.index') }}">Part HELP</a></li>
+                <li><a href="{{ route('car-part-requests.index') }}">Part Help Network Member</a></li>
                 <li><a href="{{ route('dealers') }}">{{ __('translate.Dealers') }}</a></li>
                 <li><a href="{{ route('contact-us') }}">{{ __('translate.Contact') }}</a></li>
                 @auth('web')
@@ -536,7 +536,7 @@
                             @auth('web')
                                 <a class="btn btn-light text-start" href="{{ route('user.messages.index') }}">messages</a>
                             @endauth
-                            <a class="btn btn-light text-start" href="{{ route('car-part-requests.index') }}">part help</a>
+                            <a class="btn btn-light text-start" href="{{ route('car-part-requests.index') }}">part help network member</a>
                             <a class="btn btn-light text-start" href="{{ route('dealers') }}">dealer</a>
                             <a class="btn btn-light text-start" href="{{ route('contact-us') }}">contact</a>
                             @auth('web')

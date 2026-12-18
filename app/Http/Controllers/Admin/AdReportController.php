@@ -7,20 +7,25 @@ use App\Models\AdReport;
 use App\Models\CarPart;
 use App\Models\CarPartRequest;
 use App\Models\CarPartRequestReply;
+use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Car\Entities\Car;
 
 /**
  * Reports from members (car ads, car part ads, Part Help posts and replies).
  * Nothing is hidden when a member reports; the admin decides here:
- *  - Dismiss: keep the content, close the report(s).
- *  - Remove: car / part ad is disabled, Part Help post is hidden,
- *            Part Help reply is deleted.
- *  - Restore: re-enable a removed ad or post.
+ *  - Dismiss:        keep the content, close the report(s).
+ *  - Move to trash:  take it off the website without deleting it
+ *                    (ad disabled, post / reply hidden).
+ *  - Restore:        put trashed content back on the website.
+ *  - Delete forever: permanently delete trashed content.
+ * Report statuses: new, removed (= in trash), dismissed, restored, deleted.
  */
 class AdReportController extends Controller
 {
-    private const STATUSES = ['new', 'removed', 'dismissed', 'restored'];
+    private const TABS = ['new', 'removed', 'dismissed', 'restored', 'deleted'];
 
     public function __construct()
     {
@@ -30,11 +35,11 @@ class AdReportController extends Controller
     public function index(Request $request)
     {
         $status = (string) $request->query('status', 'new');
-        if ($status !== 'all' && !in_array($status, self::STATUSES, true)) {
+        if ($status !== 'all' && !in_array($status, self::TABS, true)) {
             $status = 'new';
         }
 
-        $reports = AdReport::with('user')
+        $reports = AdReport::with('user:id,name,email')
             ->when($status !== 'all', fn ($query) => $query->where('status', $status))
             ->latest()
             ->paginate(20)
@@ -42,9 +47,12 @@ class AdReportController extends Controller
 
         $reports->getCollection()->transform(function (AdReport $report) {
             $item = $this->findItem($report);
+            $owner = $this->itemOwner($item);
             $report->item_title = $this->itemTitle($report, $item);
-            $report->ad_url = $item ? $this->itemUrl($report, $item) : null;
-            $report->item_state = $this->itemState($report, $item);
+            $report->ad_url = $item ? $this->itemUrl($item) : null;
+            $report->item_state = $this->itemState($item);
+            $report->owner_name = $owner?->name;
+            $report->owner_email = $owner?->email;
             $report->same_item_reports = AdReport::where('reportable_type', $report->reportable_type)
                 ->where('reportable_id', $report->reportable_id)
                 ->count();
@@ -61,11 +69,12 @@ class AdReportController extends Controller
     public function dismiss($id)
     {
         $report = AdReport::findOrFail($id);
-        $this->closeReports($report, 'dismissed');
+        $this->setStatusForItem($report, ['new', 'restored'], 'dismissed');
 
         return back()->with(['messege' => 'Report dismissed. The content stays live.', 'alert-type' => 'success']);
     }
 
+    /** Move to trash: off the website, but nothing is deleted. */
     public function removeContent($id)
     {
         $report = AdReport::findOrFail($id);
@@ -74,22 +83,21 @@ class AdReportController extends Controller
         if ($item instanceof Car || $item instanceof CarPart) {
             $item->status = 'disable';
             $item->save();
-            $message = $report->type_label . ' disabled. It no longer shows on the website.';
         } elseif ($item instanceof CarPartRequest) {
             $item->status = 'hidden';
             $item->save();
-            $message = 'Part Help post hidden from the website.';
         } elseif ($item instanceof CarPartRequestReply) {
-            $item->votes()->delete();
-            $item->delete();
-            $message = 'Part Help reply deleted.';
+            $item->hidden_at = now();
+            $item->save();
         } else {
-            $message = 'The reported content no longer exists.';
+            $this->setStatusForItem($report, ['new', 'restored', 'removed'], 'deleted');
+
+            return back()->with(['messege' => 'The reported content no longer exists.', 'alert-type' => 'info']);
         }
 
-        $this->closeReports($report, 'removed');
+        $this->setStatusForItem($report, ['new', 'restored'], 'removed');
 
-        return back()->with(['messege' => $message, 'alert-type' => 'success']);
+        return back()->with(['messege' => $report->type_label . ' moved to trash. It is off the website and can be restored from the Trash tab.', 'alert-type' => 'success']);
     }
 
     public function restoreContent($id)
@@ -103,27 +111,63 @@ class AdReportController extends Controller
         } elseif ($item instanceof CarPartRequest) {
             $item->status = 'open';
             $item->save();
+        } elseif ($item instanceof CarPartRequestReply) {
+            $item->hidden_at = null;
+            $item->save();
         } else {
-            return back()->with(['messege' => 'This content cannot be restored.', 'alert-type' => 'error']);
+            return back()->with(['messege' => 'This content no longer exists, so it cannot be restored.', 'alert-type' => 'error']);
         }
 
-        AdReport::where('reportable_type', $report->reportable_type)
-            ->where('reportable_id', $report->reportable_id)
-            ->where('status', 'removed')
-            ->update(['status' => 'restored']);
+        $this->setStatusForItem($report, ['removed'], 'restored');
 
         return back()->with(['messege' => $report->type_label . ' restored on the website.', 'alert-type' => 'success']);
     }
 
-    /** Close this report and every other open report about the same item. */
-    private function closeReports(AdReport $report, string $status): void
+    /** Permanently delete content that is already in the trash. */
+    public function deletePermanently($id)
+    {
+        $report = AdReport::findOrFail($id);
+
+        if ($report->status !== 'removed') {
+            return back()->with(['messege' => 'Move the content to trash first, then delete it from the Trash tab.', 'alert-type' => 'error']);
+        }
+
+        $item = $this->findItem($report);
+
+        if ($item instanceof Car) {
+            // Same clean-up as deleting a car from the admin car list.
+            app(\Modules\Car\Http\Controllers\CarController::class)->destroy($item->id);
+        } elseif ($item instanceof CarPart) {
+            app(\Modules\Car\Http\Controllers\CarPartController::class)->destroy($item->id);
+        } elseif ($item instanceof CarPartRequest) {
+            DB::transaction(function () use ($item) {
+                foreach ($item->replies()->get() as $reply) {
+                    $reply->votes()->delete();
+                    $reply->delete();
+                }
+                $item->votes()->delete();
+                $item->saves()->delete();
+                $item->delete();
+            });
+        } elseif ($item instanceof CarPartRequestReply) {
+            $item->votes()->delete();
+            $item->delete();
+        }
+
+        $this->setStatusForItem($report, ['new', 'restored', 'removed', 'dismissed'], 'deleted');
+
+        return back()->with(['messege' => $report->type_label . ' permanently deleted.', 'alert-type' => 'success']);
+    }
+
+    /** Update this report and every other report about the same item that is in one of $from. */
+    private function setStatusForItem(AdReport $report, array $from, string $to): void
     {
         AdReport::where('reportable_type', $report->reportable_type)
             ->where('reportable_id', $report->reportable_id)
-            ->whereIn('status', ['new', 'restored'])
-            ->update(['status' => $status]);
+            ->whereIn('status', $from)
+            ->update(['status' => $to]);
 
-        $report->status = $status;
+        $report->status = $to;
         $report->save();
     }
 
@@ -142,6 +186,18 @@ class AdReportController extends Controller
         }
     }
 
+    /** The member who posted the reported content. */
+    private function itemOwner($item): ?User
+    {
+        if (!$item) {
+            return null;
+        }
+
+        $ownerId = ($item instanceof Car || $item instanceof CarPart) ? $item->agent_id : $item->user_id;
+
+        return $ownerId ? User::select('id', 'name', 'email')->find($ownerId) : null;
+    }
+
     private function itemTitle(AdReport $report, $item): string
     {
         if (!$item) {
@@ -149,7 +205,7 @@ class AdReportController extends Controller
         }
 
         if ($item instanceof CarPartRequestReply) {
-            return \Illuminate\Support\Str::limit(trim((string) $item->message), 90);
+            return Str::limit(trim((string) $item->message), 90);
         }
 
         try {
@@ -163,7 +219,7 @@ class AdReportController extends Controller
         return $title ? html_decode($title) : '#' . $report->reportable_id;
     }
 
-    private function itemUrl(AdReport $report, $item): ?string
+    private function itemUrl($item): ?string
     {
         try {
             return match (true) {
@@ -178,8 +234,8 @@ class AdReportController extends Controller
         }
     }
 
-    /** live | removed | deleted — whether the content is currently on the website. */
-    private function itemState(AdReport $report, $item): string
+    /** live | removed (in trash / disabled) | deleted */
+    private function itemState($item): string
     {
         if (!$item) {
             return 'deleted';
@@ -190,6 +246,10 @@ class AdReportController extends Controller
         }
 
         if ($item instanceof CarPartRequest && $item->status === 'hidden') {
+            return 'removed';
+        }
+
+        if ($item instanceof CarPartRequestReply && $item->hidden_at) {
             return 'removed';
         }
 

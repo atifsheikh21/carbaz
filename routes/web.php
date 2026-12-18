@@ -263,6 +263,7 @@ Route::group(['middleware' => ['XSS', 'DEMO']], function () {
             Route::post('ad-reports/{id}/dismiss', [AdminAdReportController::class, 'dismiss'])->whereNumber('id')->name('ad-reports.dismiss');
             Route::post('ad-reports/{id}/remove', [AdminAdReportController::class, 'removeContent'])->whereNumber('id')->name('ad-reports.remove');
             Route::post('ad-reports/{id}/restore', [AdminAdReportController::class, 'restoreContent'])->whereNumber('id')->name('ad-reports.restore');
+            Route::post('ad-reports/{id}/delete', [AdminAdReportController::class, 'deletePermanently'])->whereNumber('id')->name('ad-reports.delete');
 
             Route::controller(AdminProfileController::class)->group(function () {
                 Route::get('edit-profile', 'edit_profile')->name('edit-profile');

@@ -15,7 +15,18 @@ class CarPartRequestReply extends Model
         'user_id',
         'message',
         'offer_price',
+        'hidden_at',
     ];
+
+    protected $casts = [
+        'hidden_at' => 'datetime',
+    ];
+
+    /** Replies on the website (not moved to the trash by an admin). */
+    public function scopeVisible($query)
+    {
+        return $query->whereNull('hidden_at');
+    }
 
     public function request(): BelongsTo
     {

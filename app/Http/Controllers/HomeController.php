@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\CarPart;
 use App\Models\CarPartRequest;
-use App\Models\HiddenAd;
 
 use App\Models\Review;
 use App\Rules\Captcha;
@@ -906,17 +905,6 @@ class HomeController extends Controller
             $query->where('status', 'enable');
         });
 
-        $authUser = Auth::guard('web')->user();
-        if ($authUser) {
-            $hiddenCarIds = HiddenAd::query()
-                ->where('user_id', $authUser->id)
-                ->where('hideable_type', Car::class)
-                ->pluck('hideable_id')
-                ->all();
-            if (!empty($hiddenCarIds)) {
-                $cars = $cars->whereNotIn('id', $hiddenCarIds);
-            }
-        }
 
         if($request->location){
             $cars = $cars->where('city_id', $request->location);
@@ -1109,6 +1097,7 @@ class HomeController extends Controller
             'features' => $features,
             'cars' => $cars,
             'listing_ads' => $listing_ads,
+            'adInactive' => $adInactive,
         ]);
     }
 
@@ -1140,26 +1129,6 @@ class HomeController extends Controller
                 $query->where('status', 'enable');
             });
 
-        $authUser = Auth::guard('web')->user();
-        if ($authUser) {
-            $hiddenCarIds = HiddenAd::query()
-                ->where('user_id', $authUser->id)
-                ->where('hideable_type', Car::class)
-                ->pluck('hideable_id')
-                ->all();
-            if (!empty($hiddenCarIds)) {
-                $cars = $cars->whereNotIn('id', $hiddenCarIds);
-            }
-
-            $hiddenPartIds = HiddenAd::query()
-                ->where('user_id', $authUser->id)
-                ->where('hideable_type', CarPart::class)
-                ->pluck('hideable_id')
-                ->all();
-            if (!empty($hiddenPartIds)) {
-                $car_parts = $car_parts->whereNotIn('id', $hiddenPartIds);
-            }
-        }
 
         if ($request->brand_id) {
             $brandIds = $this->resolveBrandIdsForSelection($request->brand_id);
@@ -1229,24 +1198,23 @@ class HomeController extends Controller
         })->where(['status' => 'enable', 'approved_by_admin' => 'approved'])
         ->whereHas('dealer', function($query) {
             $query->where('status', 'enable');
-        })->where('slug', $slug)->firstOrFail();
+        })->where('slug', $slug)->first();
 
-        $authUser = Auth::guard('web')->user();
-        if ($authUser) {
-            $isHidden = HiddenAd::query()
-                ->where('user_id', $authUser->id)
-                ->where('hideable_type', Car::class)
-                ->where('hideable_id', $car->id)
-                ->exists();
-            if ($isHidden) {
-                $notification = 'This ad is hidden for you.';
-                $notification = ['messege' => $notification, 'alert-type' => 'info'];
-                return redirect()->route('listings')->with($notification);
-            }
+        // A deactivated / expired / unapproved ad: its seller still sees the page,
+        // with a notice, instead of a 404. Everyone else gets the 404.
+        $adInactive = false;
+        if (!$car) {
+            $car = Car::with('dealer', 'brand', 'front_translate', 'translate')
+                ->where('slug', $slug)
+                ->where('agent_id', Auth::guard('web')->id() ?: 0)
+                ->firstOrFail();
+            $adInactive = true;
         }
 
-        $car->total_view +=1;
-        $car->save();
+        if (!$adInactive) {
+            $car->total_view +=1;
+            $car->save();
+        }
 
         $galleries = CarGallery::where('car_id', $car->id)
             ->whereNotNull('image')
@@ -1346,7 +1314,14 @@ class HomeController extends Controller
 
         $dealer_ads = AdsBanner::where('position_key', 'dealer_detail_page_banner')->first();
 
+        // The member's Part Help posts, so cars, parts and posts show in one place.
+        $part_help_query = CarPartRequest::visible()->where('user_id', $dealer->id);
+        $part_help_total = (clone $part_help_query)->count();
+        $part_help_posts = $part_help_query->withCount(['visibleReplies as replies_count'])->latest()->take(20)->get();
+
         return view('dealer_detail', [
+            'part_help_posts' => $part_help_posts,
+            'part_help_total' => $part_help_total,
             'dealer' => $dealer,
             'dealer_city' => $dealer_city,
             'cars' => $cars,
@@ -1523,17 +1498,6 @@ class HomeController extends Controller
             $query->where('status', 'enable');
         })->orderBy('id', 'desc');
 
-        $authUser = Auth::guard('web')->user();
-        if ($authUser) {
-            $hiddenPartIds = HiddenAd::query()
-                ->where('user_id', $authUser->id)
-                ->where('hideable_type', CarPart::class)
-                ->pluck('hideable_id')
-                ->all();
-            if (!empty($hiddenPartIds)) {
-                $car_parts = $car_parts->whereNotIn('id', $hiddenPartIds);
-            }
-        }
 
         if($request->brand_id){
             $brandIds = $this->resolveBrandIdsForSelection($request->brand_id);
@@ -1587,24 +1551,21 @@ class HomeController extends Controller
         })->where(['status' => 'enable', 'approved_by_admin' => 'approved'])
         ->whereHas('agent', function($query) {
             $query->where('status', 'enable');
-        })->where('slug', $slug)->firstOrFail();
+        })->where('slug', $slug)->first();
 
-        $authUser = Auth::guard('web')->user();
-        if ($authUser) {
-            $isHidden = HiddenAd::query()
-                ->where('user_id', $authUser->id)
-                ->where('hideable_type', CarPart::class)
-                ->where('hideable_id', $car_part->id)
-                ->exists();
-            if ($isHidden) {
-                $notification = 'This ad is hidden for you.';
-                $notification = ['messege' => $notification, 'alert-type' => 'info'];
-                return redirect()->route('car-parts')->with($notification);
-            }
+        // Deactivated part ad: its seller sees the page with a notice instead of a 404.
+        $adInactive = false;
+        if (!$car_part) {
+            $car_part = CarPart::with(['brand.front_translate', 'brand.translate', 'translations', 'galleries', 'agent'])
+                ->where('slug', $slug)
+                ->where('agent_id', Auth::guard('web')->id() ?: 0)
+                ->firstOrFail();
+            $adInactive = true;
         }
 
         return view('car_part_detail', [
             'car_part' => $car_part,
+            'adInactive' => $adInactive,
         ]);
     }
 

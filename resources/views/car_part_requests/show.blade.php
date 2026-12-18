@@ -16,7 +16,7 @@
     <section class="forum-shell">
         <div class="container">
             <div class="forum-topbar" id="top">
-                <a href="{{ route('car-part-requests.index') }}" class="forum-logo">Part Help Community</a>
+                <a href="{{ route('car-part-requests.index') }}" class="forum-logo">Part Help Network Member</a>
                 <form action="{{ route('car-part-requests.index') }}" method="GET" class="forum-search"><input type="text" name="q" placeholder="Search related questions..."></form>
                 <a href="{{ route('car-part-requests.create') }}" class="forum-ask">Ask a Question</a>
                 <div class="forum-avatar">@if(auth('web')->user()?->image)<img src="{{ getImageOrPlaceholder(auth('web')->user()->image,'40x40') }}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;">@else{{ strtoupper(substr(auth('web')->user()?->name ?? 'G', 0, 1)) }}@endif</div>
@@ -24,11 +24,15 @@
             <div class="forum-detail-grid">
                 <section>
                     <article class="forum-question-card">
-                        <div class="forum-card-tag">{{ trim(($request->car_make ?: 'Part Help') . ' · ' . ($request->car_model ?: 'General'), ' ·') }}</div>
-                        @if($request->category)
-                            <div class="forum-card-category">{{ $request->category }}</div>
-                        @endif
-                        <h1 class="forum-question-title">{{ $request->title }}</h1>
+                        <div class="forum-question-head">
+                            <h1 class="forum-question-title">{{ $request->title }}</h1>
+                            <div class="forum-question-tags">
+                                <span class="forum-card-tag">{{ trim(($request->car_make ?: 'Part Help') . ' · ' . ($request->car_model ?: 'General'), ' ·') }}</span>
+                                @if($request->category)
+                                    <span class="forum-card-category">{{ $request->category }}</span>
+                                @endif
+                            </div>
+                        </div>
                         @if($request->image || $request->image_two)
                             <div class="forum-request-image-grid">
                                 @foreach(array_filter([$request->image, $request->image_two]) as $requestImage)
@@ -38,9 +42,12 @@
                                 @endforeach
                             </div>
                         @endif
+                        @php $postAuthorUrl = $request->user?->username ? route('dealer', $request->user->username) : null; @endphp
                         <div class="forum-author forum-detail-author">
+                            @if($postAuthorUrl)<a href="{{ $postAuthorUrl }}" class="forum-author-link" title="View profile">@endif
                             <span>@if($request->user?->image)<img src="{{ getImageOrPlaceholder($request->user->image,'40x40') }}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;">@else{{ strtoupper(substr($request->user?->name ?? 'U', 0, 1)) }}@endif</span>
                             <strong>{{ $request->user?->name ?? 'Community member' }}</strong>
+                            @if($postAuthorUrl)</a>@endif
                             <em>{{ $request->created_at?->format('d M, Y') }}</em>
                         </div>
                         <div class="forum-question-body">
@@ -77,9 +84,7 @@
                             <button type="button" onclick="forumShare(this)">Share</button>
                             @auth('web')
                                 <button type="button" data-reply-open>↩ Reply</button>
-                                @if($authUserId !== (int)$request->user_id)
                                     <button type="button" data-report-url="{{ route('report.forum-post', $request->id) }}" data-report-what="post">⚑ Report</button>
-                                @endif
                             @else
                                 <a href="{{ route('login') }}">↩ Reply</a>
                                 <a href="{{ route('login') }}">⚑ Report</a>
@@ -96,7 +101,8 @@
                     </article>
 
                     <div class="forum-answer-header" id="answers">
-                        <h2>{{ $request->replies->count() }} {{ \Illuminate\Support\Str::plural('Answer', $request->replies->count()) }}</h2>
+                        @php $visibleReplyCount = $request->replies->whereNull('hidden_at')->count(); @endphp
+                        <h2>{{ $visibleReplyCount }} {{ \Illuminate\Support\Str::plural('Answer', $visibleReplyCount) }}</h2>
                         <span>Best Answer → Most Upvoted → Chronological</span>
                     </div>
 
@@ -109,10 +115,14 @@
                         @endphp
                         <article class="fr-reply {{ $loop->first ? 'fr-reply--best' : '' }}" id="reply-{{ $reply->id }}">
                             <header class="fr-reply__head">
-                                <span class="fr-reply__avatar">@if($reply->user?->image)<img src="{{ getImageOrPlaceholder($reply->user->image,'40x40') }}" alt="">@else{{ strtoupper(substr($replyAuthor, 0, 1)) }}@endif</span>
-                                <strong class="fr-reply__name">{{ $replyAuthor }}</strong>
+                                @php $replyAuthorUrl = $reply->user?->username ? route('dealer', $reply->user->username) : null; @endphp
+                                @if($replyAuthorUrl)<a href="{{ $replyAuthorUrl }}" class="fr-reply__who" title="View profile">@else<span class="fr-reply__who">@endif
+                                    <span class="fr-reply__avatar">@if($reply->user?->image)<img src="{{ getImageOrPlaceholder($reply->user->image,'40x40') }}" alt="">@else{{ strtoupper(substr($replyAuthor, 0, 1)) }}@endif</span>
+                                    <strong class="fr-reply__name">{{ $replyAuthor }}</strong>
+                                @if($replyAuthorUrl)</a>@else</span>@endif
                                 <span class="fr-reply__time">{{ $reply->created_at?->diffForHumans() }}</span>
                                 @if ($loop->first)<span class="fr-reply__best">✓ Best answer</span>@endif
+                                @if ($reply->hidden_at)<span class="fr-reply__removed">Removed by admin · only you can see this</span>@endif
                             </header>
                             @if($authUserId && $authUserId === (int)$reply->user_id)
                                 <div id="reply-edit-form-{{ $reply->id }}" class="fr-reply__edit" style="display:none;">
@@ -145,9 +155,7 @@
                                         <button type="submit" class="fr-act fr-act--vote {{ $myReplyVote === 'down' ? 'is-on' : '' }}" aria-label="Downvote">▼ {{ $replyDownvotes }}</button>
                                     </form>
                                     <button type="button" class="fr-act" data-reply-open data-reply-to="{{ $replyAuthor }}">↩ Reply</button>
-                                    @if($authUserId !== (int)$reply->user_id)
                                         <button type="button" class="fr-act" data-report-url="{{ route('report.forum-reply', $reply->id) }}" data-report-what="reply">⚑ Report</button>
-                                    @endif
                                 @else
                                     <a href="{{ route('login') }}" class="fr-act fr-act--vote" aria-label="Upvote">▲ {{ $replyUpvotes }}</a>
                                     <a href="{{ route('login') }}" class="fr-act fr-act--vote" aria-label="Downvote">▼ {{ $replyDownvotes }}</a>
@@ -195,26 +203,7 @@
         </div>
     </section>
 </main>
-@auth('web')
-<div class="fr-modal" id="fr-report-modal" hidden>
-    <div class="fr-modal__backdrop" data-report-close></div>
-    <form class="fr-modal__card" id="fr-report-form" role="dialog" aria-modal="true" aria-labelledby="fr-report-title">
-        <button type="button" class="fr-modal__x" data-report-close aria-label="Close">×</button>
-        <h3 id="fr-report-title">Report this <span data-report-what-label>post</span></h3>
-        <p class="fr-modal__sub">Our team will review it. Nothing is removed until an admin checks it.</p>
-        <div class="fr-reasons">
-            @foreach (['Spam or advertising', 'Scam or fraud', 'Offensive or abusive', 'Wrong or misleading information', 'Other'] as $reportReason)
-                <label class="fr-reason"><input type="radio" name="reason" value="{{ $reportReason }}" {{ $loop->first ? 'checked' : '' }}><span>{{ $reportReason }}</span></label>
-            @endforeach
-        </div>
-        <textarea name="details" class="fr-input" rows="3" maxlength="5000" placeholder="Anything else the admin should know? (optional)"></textarea>
-        <div class="fr-composer__buttons">
-            <button type="button" class="fr-btn fr-btn--ghost" data-report-close>Cancel</button>
-            <button type="submit" class="fr-btn fr-btn--primary">Send report</button>
-        </div>
-    </form>
-</div>
-@endauth
+@include('partials.report_dialog')
 <div id="forum-toast"style="display:none;position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 22px;border-radius:8px;font-size:14px;z-index:9999;pointer-events:none;"></div>
 @endsection
 
@@ -236,6 +225,11 @@
     .forum-widget a{min-height:44px;display:flex;align-items:center;color:#374151;text-decoration:none;border-radius:8px;padding:0 10px}
     .forum-card-tag{display:inline-flex;color:#b60304;background:#fff1f1;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:800;margin-bottom:10px}
     .forum-card-category{display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border-radius:999px;background:#eef2ff;color:#3730a3;font-size:12px;font-weight:800;margin:0 0 10px}
+    /* Title left, tags right on one line */
+    .forum-question-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 0 12px}
+    .forum-question-head .forum-question-title{flex:1 1 auto;min-width:0;margin:0!important;word-break:break-word}
+    .forum-question-tags{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:60%;padding-top:6px}
+    .forum-question-tags .forum-card-tag,.forum-question-tags .forum-card-category{margin:0;white-space:nowrap}
     .forum-question-title{font-size:28px!important;line-height:1.25!important;font-weight:850!important;color:#111827!important;margin:4px 0 12px!important}
     .forum-request-image-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 18px;max-width:760px}
     .forum-request-image{display:flex;align-items:center;justify-content:center;border-radius:8px;overflow:hidden;background:#F3F4F6;border:1px solid #E5E7EB;text-decoration:none}
@@ -276,10 +270,14 @@
     .fr-reply--best{border-color:#a7f3d0;box-shadow:0 0 0 1px #d1fae5}
     .fr-reply--empty p{margin:0;color:#6B7280}
     .fr-reply__head{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;font-size:13px;margin-bottom:6px}
+    .forum-author-link,.fr-reply__who{display:inline-flex;align-items:center;gap:8px;color:inherit;text-decoration:none}
+    a.forum-author-link:hover strong,a.fr-reply__who:hover .fr-reply__name{color:#b60304;text-decoration:underline}
+    .forum-author-link{gap:10px}
     .fr-reply__avatar{width:28px;height:28px;border-radius:50%;overflow:hidden;background:#fde8e8;color:#b60304;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;flex:0 0 auto}
     .fr-reply__avatar img{width:100%;height:100%;object-fit:cover}
     .fr-reply__name{color:#111827;font-weight:700}
     .fr-reply__time{color:#9CA3AF}
+    .fr-reply__removed{display:inline-flex;align-items:center;background:#fee2e2;color:#991b1b;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px}
     .fr-reply__best{display:inline-flex;align-items:center;background:#d1fae5;color:#065f46;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px}
     .fr-reply__body p{margin:0;color:#374151;font-size:14px;line-height:1.55;white-space:pre-line;word-break:break-word}
     .fr-reply__body .forum-price{display:inline-flex;margin:8px 0 0;padding:5px 10px;font-size:13px;border-radius:8px}
@@ -297,7 +295,7 @@
     .fr-answer-btn:hover{border-color:#b60304;background:#fff7f7;color:#b60304}
     .fr-composer{background:#fff;border:1px solid #E5E7EB;border-radius:12px;padding:12px;margin:0 0 10px;box-shadow:0 4px 14px rgba(17,24,39,.06)}
     .fr-reply .fr-composer,.forum-question-card + .fr-composer{margin-top:10px}
-    .fr-composer[hidden],.fr-modal[hidden],.fr-answer-btn[hidden]{display:none!important}
+    .fr-composer[hidden],.fr-answer-btn[hidden]{display:none!important}
     .fr-input{width:100%;border:1px solid #E5E7EB;border-radius:10px;padding:10px 12px;background:#F9FAFB;font-family:inherit;font-size:14px;box-sizing:border-box;resize:vertical}
     .fr-input:focus{outline:none;border-color:#b60304;background:#fff;box-shadow:0 0 0 3px rgba(182,3,4,.08)}
     .fr-input--price{height:38px;padding:0 12px;resize:none}
@@ -312,18 +310,6 @@
     .fr-btn--primary:disabled{opacity:.6;cursor:default}
     .fr-btn--ghost{background:#fff;border-color:#E5E7EB;color:#374151}
     .fr-error{color:#dc2626;font-size:12px;margin-top:4px}
-    /* Report dialog */
-    .fr-modal{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#111827}
-    .fr-modal__backdrop{position:absolute;inset:0;background:rgba(17,24,39,.45)}
-    .fr-modal__card{position:relative;width:100%;max-width:420px;background:#fff;border-radius:16px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
-    .fr-modal__card h3{font-size:18px;font-weight:800;margin:0 0 4px;color:#111827}
-    .fr-modal__sub{font-size:13px;color:#6B7280;margin:0 0 14px}
-    .fr-modal__x{position:absolute;top:10px;right:12px;width:32px;height:32px;border:0;border-radius:50%;background:#F3F4F6;font-size:20px;line-height:1;cursor:pointer;color:#374151}
-    .fr-reasons{display:grid;gap:6px;margin-bottom:10px}
-    .fr-reason{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid #E5E7EB;border-radius:10px;font-size:14px;cursor:pointer;margin:0}
-    .fr-reason:has(input:checked){border-color:#b60304;background:#fff7f7}
-    .fr-reason input{accent-color:#b60304;margin:0}
-    .fr-modal .fr-composer__buttons{margin-top:12px}
     @media(max-width:575px){
         .fr-composer__row{flex-wrap:wrap}
         .fr-composer__row .fr-input--price{max-width:none;flex-basis:100%}
@@ -432,66 +418,7 @@ function forumToast(msg) {
     if (!composer.hidden && answerBtn) answerBtn.hidden = true;
 })();
 
-// Report: send to the admin panel for review (nothing is hidden automatically).
-(function () {
-    var modal = document.getElementById('fr-report-modal');
-    var form = document.getElementById('fr-report-form');
-    if (!modal || !form) return;
-    var whatLabel = modal.querySelector('[data-report-what-label]');
-    var submit = form.querySelector('button[type="submit"]');
-    var csrf = @json(csrf_token());
-    var currentUrl = null;
 
-    function close() { modal.hidden = true; currentUrl = null; }
-
-    document.querySelectorAll('[data-report-url]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            currentUrl = btn.getAttribute('data-report-url');
-            if (whatLabel) whatLabel.textContent = btn.getAttribute('data-report-what') || 'post';
-            form.reset();
-            submit.disabled = false;
-            modal.hidden = false;
-        });
-    });
-    modal.querySelectorAll('[data-report-close]').forEach(function (el) {
-        el.addEventListener('click', close);
-    });
-    document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && !modal.hidden) close();
-    });
-
-    form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        if (!currentUrl) return;
-        submit.disabled = true;
-        var data = new FormData(form);
-        data.append('_token', csrf);
-        fetch(currentUrl, {
-            method: 'POST',
-            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-            credentials: 'same-origin',
-            body: data
-        }).then(function (res) {
-            if (res.status === 401 || res.status === 419) {
-                window.location.href = @json(route('login'));
-                return null;
-            }
-            return res.json().then(function (json) { return { ok: res.ok, json: json }; });
-        }).then(function (result) {
-            if (!result) return;
-            if (result.ok) {
-                close();
-                forumToast(result.json.message || 'Thanks. Your report has been sent for review.');
-            } else {
-                submit.disabled = false;
-                forumToast((result.json && result.json.message) || 'Could not send the report. Please try again.');
-            }
-        }).catch(function () {
-            submit.disabled = false;
-            forumToast('Could not send the report. Please try again.');
-        });
-    });
-})();
 // Bottom bar "Search": go to the top and put the cursor in the search box.
 document.querySelectorAll('[data-forum-search-jump]').forEach(function (link) {
     link.addEventListener('click', function (e) {

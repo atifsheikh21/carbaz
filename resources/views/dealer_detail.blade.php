@@ -120,6 +120,16 @@
                                     Total Car Part Ads {{ $car_parts->total() }}
                                 </a>
                             </li>
+                            @if(!empty($part_help_total))
+                                <li>
+                                    <a href="#part-help-posts">
+                                        <span>
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" fill="#405FF2"/></svg>
+                                        </span>
+                                        Part Help Posts {{ $part_help_total }}
+                                    </a>
+                                </li>
+                            @endif
                             @if(!$__isDealerProfile && $__dealerCityName !== '')
                                 <li>
                                     <a href="javascript:;">
@@ -722,7 +732,7 @@
                         {{ $car_parts->links('listing_paginate') }}
                         @endif
 
-                    @else
+                    @elseif(empty($part_help_total))
                         <div class="row">
                             <div class="col-12">
                                 <div class="not-found-box">
@@ -839,6 +849,33 @@
 
                     @endif
 
+                    @if(isset($part_help_posts) && $part_help_posts->isNotEmpty())
+                        <div class="dealer-parthelp" id="part-help-posts">
+                            <div class="dealer-parthelp__head">
+                                <h3>Part Help posts</h3>
+                                <span>{{ $part_help_total }} {{ \Illuminate\Support\Str::plural('post', $part_help_total) }}</span>
+                            </div>
+                            <div class="dealer-parthelp__list">
+                                @foreach($part_help_posts as $post)
+                                    <a href="{{ route('car-part-requests.show', $post->id) }}" class="dealer-parthelp__item">
+                                        @if($post->image || $post->image_two)
+                                            <img src="{{ getImageOrPlaceholder($post->image ?: $post->image_two, '160x120') }}" alt="" loading="lazy">
+                                        @endif
+                                        <div class="dealer-parthelp__body">
+                                            <strong>{{ \Illuminate\Support\Str::title($post->title) }}</strong>
+                                            <small>
+                                                {{ trim(($post->car_make ?: '') . ' ' . ($post->car_model ?: '')) ?: 'General' }}
+                                                @if($post->category) · {{ $post->category }} @endif
+                                                · {{ $post->replies_count }} {{ \Illuminate\Support\Str::plural('reply', $post->replies_count) }}
+                                                · {{ $post->created_at?->diffForHumans() }}
+                                            </small>
+                                        </div>
+                                    </a>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+
                 </div>
 
 
@@ -852,6 +889,19 @@
 
 
 @push('style_section')
+<style>
+    .dealer-parthelp{margin-top:32px}
+    .dealer-parthelp__head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px}
+    .dealer-parthelp__head h3{font-size:22px;font-weight:800;margin:0;color:#0b1a3c}
+    .dealer-parthelp__head span{color:#6b7280;font-size:14px}
+    .dealer-parthelp__list{display:grid;gap:10px}
+    .dealer-parthelp__item{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:10px 12px;text-decoration:none;color:#111827;transition:border-color .15s,box-shadow .15s}
+    .dealer-parthelp__item:hover{border-color:#b60304;box-shadow:0 4px 14px rgba(17,24,39,.06);color:#111827}
+    .dealer-parthelp__item img{width:64px;height:48px;border-radius:8px;object-fit:cover;flex:0 0 auto;background:#f3f4f6}
+    .dealer-parthelp__body{min-width:0}
+    .dealer-parthelp__body strong{display:block;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .dealer-parthelp__body small{display:block;color:#6b7280;font-size:13px;margin-top:2px}
+</style>
 <style>
     .dealer-mobile-accordion__icon{
         display:none;

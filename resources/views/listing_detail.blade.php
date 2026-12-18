@@ -984,6 +984,7 @@ font-weight: 300;
 @section('body-content')
 
 <main>
+    @include('partials.ad_inactive_notice')
     <div class="lp-mobile d-block d-md-none lp-detail">
         @php
             $__sellerType = strtolower((string) ($car->seller_type ?? ''));
@@ -1253,7 +1254,7 @@ font-weight: 300;
 
                     <div class="lp-detail__report-wrap d-block d-md-none">
                         @auth('web')
-                            <a class="lp-detail__report-link" href="#" data-bs-toggle="modal" data-bs-target="#reportCarAdModal">
+                            <a class="lp-detail__report-link" href="#" data-report-url="{{ route('report.car', $car->id) }}" data-report-what="ad">
                                 <span aria-hidden="true">⚑</span>
                                 <span>Report Ad</span>
                             </a>
@@ -1843,7 +1844,7 @@ font-weight: 300;
 
             <div class="lp-detail__report-wrap">
                 @auth('web')
-                    <a class="lp-detail__report-link" href="#" data-bs-toggle="modal" data-bs-target="#reportCarAdModal">
+                    <a class="lp-detail__report-link" href="#" data-report-url="{{ route('report.car', $car->id) }}" data-report-what="ad">
                         <span aria-hidden="true">⚑</span>
                         <span>Report Ad</span>
                     </a>
@@ -2435,6 +2436,7 @@ font-weight: 300;
 </main>
 	</div>
 
+@include('partials.report_dialog')
 @endsection
 
 

@@ -42,6 +42,12 @@ class CarPartRequest extends Model
         return $this->hasMany(CarPartRequestReply::class, 'car_part_request_id');
     }
 
+    /** Replies that are on the website (not in the admin trash). */
+    public function visibleReplies(): HasMany
+    {
+        return $this->hasMany(CarPartRequestReply::class, 'car_part_request_id')->whereNull('hidden_at');
+    }
+
     public function votes(): HasMany
     {
         return $this->hasMany(CarPartRequestVote::class, 'car_part_request_id');
